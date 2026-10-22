@@ -55,7 +55,7 @@ const messagesHost = createMessagesHost({
   ),
 });
 
-jest.mock('../HoverButtons', () => ({ __esModule: true, default: () => null }));
+jest.mock('../HoverButtons', () => ({ __esModule: true, default: jest.fn(() => null) }));
 
 const conversation = {
   conversationId: 'convo-1',
@@ -91,7 +91,7 @@ const setSiblingIdx = jest.fn();
 const setCurrentEditId = jest.fn();
 
 /** Renders one row with no agent resolved yet, and lets the test land the agents list. */
-const renderRow = (message: TMessage) => {
+const renderRow = (message: TMessage, siblingCount = 1) => {
   const view = (agent?: Agent): ReactNode => (
     <MessagesHostProvider host={messagesHost}>
       <MessagePartsHostProvider host={partsHost}>
@@ -100,7 +100,7 @@ const renderRow = (message: TMessage) => {
             message={message}
             chatContext={chatContext}
             siblingIdx={0}
-            siblingCount={1}
+            siblingCount={siblingCount}
             setSiblingIdx={setSiblingIdx}
             currentEditId={null}
             setCurrentEditId={setCurrentEditId}
@@ -144,5 +144,15 @@ describe('ContentRender resume author header', () => {
     renderRow({ ...assistantMessage, messageId: 'user-2', isCreatedByUser: true });
 
     expect(screen.getByTestId('parts')).toBeEmptyDOMElement();
+  });
+
+  it('hands the sibling count to the row actions', () => {
+    const HoverButtons = jest.requireMock<{ default: jest.Mock }>('../HoverButtons').default;
+
+    renderRow(assistantMessage, 2);
+
+    const calls = HoverButtons.mock.calls;
+    const props = calls[calls.length - 1][0] as { siblingCount?: number };
+    expect(props.siblingCount).toBe(2);
   });
 });

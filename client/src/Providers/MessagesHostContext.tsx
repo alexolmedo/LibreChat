@@ -18,6 +18,7 @@ import type {
   ForkPreferences,
   ForkConversation,
   MessageAudioProps,
+  DeleteMessageSlotProps,
 } from '@librechat/chat/react';
 import type { TMessage } from 'librechat-data-provider';
 import {
@@ -27,6 +28,8 @@ import {
   useCopyMessageToClipboard,
 } from '~/hooks';
 import { useSelectedSender, useHideSelectedAuthor } from '~/components/Chat/Menus/Endpoints/shown';
+import { isUnacknowledgedUserMessage } from '~/utils';
+import DeleteMessage from '~/components/Chat/Messages/DeleteMessage';
 import { useForkConvoMutation, useCachedMessages, useGetEndpointsQuery } from '~/data-provider';
 import EventSubscription from '~/components/Chat/Messages/Content/EventSubscription';
 import { runPlaygroundAction } from '~/components/Chat/Playground/state';
@@ -147,6 +150,16 @@ function AppMessageAudio(props: MessageAudioProps) {
   return <MessageAudio {...props} />;
 }
 
+/** A local row the server has not acknowledged yet has no server-side branch to delete. */
+function AppDeleteMessage(props: DeleteMessageSlotProps) {
+  return (
+    <DeleteMessage
+      {...props}
+      disabled={props.disabled === true || isUnacknowledgedUserMessage(props.message)}
+    />
+  );
+}
+
 /** What the message list reads from the app: the viewer's clock format and fork defaults, the
  *  fork request, the rich-text copy, its auto-scroll preference, screenshot and seen reporting, the thread's
  *  file map, and the row pieces that still live here: the message body, wake-up card, owner's text, step
@@ -173,6 +186,7 @@ export const appMessagesHost: MessagesHost = {
   useMessageFeedback: useAppMessageFeedback,
   renderMessageAudio: (props) => <AppMessageAudio {...props} />,
   renderMessageUsage: (props) => <MessageUsage {...props} />,
+  renderDeleteMessage: (props) => <AppDeleteMessage {...props} />,
   useScreenshotTarget: () => useScreenshot().screenshotTargetRef,
   useAutoScroll: () => useAtomValue(autoScrollAtom),
   useSeenSource: useConversationSeenSource,

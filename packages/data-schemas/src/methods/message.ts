@@ -1098,6 +1098,16 @@ export interface MessageMethods {
     | 'conversation_busy'
     | undefined
   >;
+  /**
+   * Deletes a message and every message descending from it in one conversation,
+   * scoped to its owner. Returns the deleted message ids, or `null` when the root
+   * message does not exist in that conversation for that user.
+   */
+  deleteMessageSubtree(input: {
+    user: string;
+    conversationId: string;
+    messageId: string;
+  }): Promise<string[] | null>;
 }
 
 const DATE_SORT_FIELDS = new Set(['createdAt', 'updatedAt']);
@@ -2725,8 +2735,7 @@ export function createMessageMethods(
       const terminal = task?.status === 'completed' || task?.status === 'error';
       const wakeupEligible = kind !== 'wakeup' || task?.completionWakeup === true;
       const resultClaim = task?.resultClaim as
-        | { kind?: unknown; claimId?: unknown; batchId?: unknown }
-        | undefined;
+        { kind?: unknown; claimId?: unknown; batchId?: unknown } | undefined;
       const replay =
         resultClaim?.kind === kind &&
         resultClaim.claimId === claimId &&
@@ -5238,6 +5247,57 @@ export function createMessageMethods(
   }
 
   /**
+   * Deletes a message and every message descending from it in one conversation.
+   *
+   * Messages store only `parentMessageId`, so the subtree is discovered level by
+   * level, each query bounded to children of the ids found so far. The `$nin`
+   * guard makes malformed parent cycles terminate without re-reading a message.
+   */
+  async function deleteMessageSubtree({
+    user,
+    conversationId,
+    messageId,
+  }: {
+    user: string;
+    conversationId: string;
+    messageId: string;
+  }): Promise<string[] | null> {
+    try {
+      const Message = mongoose.models.Message as Model<IMessage>;
+      const scope = { user, conversationId };
+      const root = await Message.exists({ ...scope, messageId });
+      if (root == null) {
+        return null;
+      }
+
+      const deleted = new Set<string>([messageId]);
+      let frontier = [messageId];
+      while (frontier.length > 0) {
+        const children = await Message.find({
+          ...scope,
+          parentMessageId: { $in: frontier },
+          messageId: { $nin: [...deleted] },
+        })
+          .select('messageId')
+          .lean<{ messageId: string }[]>();
+        frontier = [];
+        for (const child of children) {
+          if (!deleted.has(child.messageId)) {
+            deleted.add(child.messageId);
+            frontier.push(child.messageId);
+          }
+        }
+      }
+
+      await Message.deleteMany({ ...scope, messageId: { $in: [...deleted] } });
+      return [...deleted];
+    } catch (err) {
+      logger.error('Error deleting message subtree:', err);
+      throw err;
+    }
+  }
+
+  /**
    * Retrieves paginated messages with custom sorting and cursor support.
    */
   async function getMessagesByCursor(
@@ -5483,5 +5543,6 @@ export function createMessageMethods(
     searchMessages,
     deleteMessages,
     deleteMessage,
+    deleteMessageSubtree,
   };
 }

@@ -151,6 +151,16 @@ export const playground = (conversationId: string) =>
 
 export const messagesBranch = () => `${messagesRoot}/branch`;
 
+/** One message and every message descending from it. */
+export const messageSubtree = ({
+  conversationId,
+  messageId,
+}: {
+  conversationId: string;
+  messageId: string;
+}) =>
+  `${messagesRoot}/${encodeURIComponent(conversationId)}/${encodeURIComponent(messageId)}/subtree`;
+
 const shareRoot = `${BASE_URL}/api/share`;
 export const shareMessages = (shareId: string) => `${shareRoot}/${shareId}`;
 export const forkSharedMessages = (shareId: string) => `${shareRoot}/${shareId}/fork`;

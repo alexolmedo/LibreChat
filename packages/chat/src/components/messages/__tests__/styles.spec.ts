@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { cn, buttonVariants } from '@librechat/client';
-import { revealOnRowHoverClasses } from '../styles';
+import { hoverButtonClasses, hoverButtonWrapperClasses, revealOnRowHoverClasses } from '../styles';
 
 const tokens = readFileSync(require.resolve('@librechat/client/theme.css'), 'utf8');
 
@@ -112,5 +112,30 @@ describe('message hover buttons', () => {
   it('keeps the marker the narrow-screen stylesheet reads', () => {
     expect(idle).toContain('hover-button');
     expect(last).toContain('hover-button');
+  });
+
+  /* Wrapper and button opacities multiply, so only one of them may fade. */
+  it('leaves the fade to a wrapper when one owns it', () => {
+    const classes = hoverButtonClasses({ wrapperReveals: true });
+    expect(classes).not.toContain(FADE);
+    expect(classes).not.toContain('group-has-[.hover-button-active]:opacity-100');
+  });
+});
+
+describe('hoverButtonWrapperClasses', () => {
+  /* A disabled `Button` keeps `disabled:opacity-50`, which outranks the row's
+     `no-touch:opacity-0`; the wrapper has to carry the fade so a disabled
+     action — the trash while a turn generates — still hides until hover. */
+  it('fades a disabled action out with the row', () => {
+    expect(hoverButtonWrapperClasses()).toContain(FADE);
+    expect(hoverButtonWrapperClasses()).toContain('group-hover:opacity-100');
+  });
+
+  it('never fades the actions on the last row', () => {
+    expect(hoverButtonWrapperClasses({ isLast: true })).not.toContain(FADE);
+  });
+
+  it('stays open while a toolbar action owns a surface', () => {
+    expect(hoverButtonWrapperClasses()).toContain('group-has-[.hover-button-active]:opacity-100');
   });
 });

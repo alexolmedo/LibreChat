@@ -33,6 +33,12 @@ jest.mock('@librechat/api', () => ({
   createConversationWriteGuard: jest.requireActual('../../../../packages/api/src/agents/guard')
     .createConversationWriteGuard,
   requireFeedbackEnabled: (req, res, next) => next(),
+  deleteMessageSubtree: jest.fn(async (deps, input) => {
+    const deletedMessageIds = await deps.deleteMessageSubtree(input);
+    return deletedMessageIds == null
+      ? { ok: false, error: { code: 'not_found' } }
+      : { ok: true, deletedMessageIds };
+  }),
 }));
 
 jest.mock('~/server/services/Config', () => ({ getAppConfig: jest.fn() }));
@@ -63,6 +69,8 @@ jest.mock('~/models', () => ({
   updateMessage: jest.fn(),
   deleteMessage: jest.fn(),
   getConvo: jest.fn().mockResolvedValue(null),
+  deleteMessages: jest.fn(),
+  deleteMessageSubtree: jest.fn(),
   acquireResourceLock: jest.fn().mockResolvedValue(true),
   renewResourceLock: jest.fn().mockResolvedValue(true),
   releaseResourceLock: jest.fn().mockResolvedValue(true),
@@ -298,4 +306,65 @@ describe('DELETE /:conversationId/:messageId – route handler', () => {
       expect(response.body.code).toBe(reason);
     },
   );
+});
+
+/* ─── Route-level tests: DELETE …/subtree ─── */
+
+describe('DELETE /:conversationId/:messageId/subtree – route handler', () => {
+  let app;
+  const { deleteMessageSubtree } = require('~/models');
+
+  const authenticatedUserId = 'user-owner-123';
+
+  beforeAll(() => {
+    const messagesRouter = require('../messages');
+
+    app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.user = { id: authenticatedUserId };
+      next();
+    });
+    app.use('/api/messages', messagesRouter);
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should delete the subtree scoped to the authenticated user', async () => {
+    deleteMessageSubtree.mockResolvedValue(['msg-1', 'msg-2']);
+
+    const response = await request(app).delete('/api/messages/convo-1/msg-1/subtree');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      conversationId: 'convo-1',
+      messageId: 'msg-1',
+      deletedMessageIds: ['msg-1', 'msg-2'],
+    });
+    expect(deleteMessageSubtree).toHaveBeenCalledWith({
+      user: authenticatedUserId,
+      conversationId: 'convo-1',
+      messageId: 'msg-1',
+    });
+  });
+
+  it('should return 404 when the message is absent', async () => {
+    deleteMessageSubtree.mockResolvedValue(null);
+
+    const response = await request(app).delete('/api/messages/convo-1/missing/subtree');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: 'Message not found' });
+  });
+
+  it('should return 500 when the subtree deletion throws', async () => {
+    deleteMessageSubtree.mockRejectedValue(new Error('DB failure'));
+
+    const response = await request(app).delete('/api/messages/convo-1/msg-1/subtree');
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ error: 'Internal server error' });
+  });
 });

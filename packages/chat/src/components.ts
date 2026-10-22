@@ -168,7 +168,12 @@ export {
   getHeaderHoverLabel,
   resolveHeaderHoverLabel,
 } from './components/messages/HeaderLabel';
-export { messageFooterClasses, revealOnRowHoverClasses } from './components/messages/styles';
+export {
+  hoverButtonClasses,
+  hoverButtonWrapperClasses,
+  messageFooterClasses,
+  revealOnRowHoverClasses,
+} from './components/messages/styles';
 export { getRunStepDurationLabels, getElapsedDurationLabels } from './components/messages/duration';
 export type { RunStepDurationLabels } from './components/messages/duration';
 export { default as MessageFiles } from './components/messages/Files';

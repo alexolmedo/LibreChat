@@ -31,6 +31,7 @@ const {
   withoutServerRecords,
   createPrivateTextView,
   stripPrivateMessageFields,
+  deleteMessageSubtree,
   applyForcedRetention,
   prepareToolCallPreviews,
   createToolCallPartHandler,
@@ -618,5 +619,25 @@ router.delete('/:conversationId/:messageId', validateMessageReq, (req, res) =>
     logger,
   }),
 );
+
+router.delete('/:conversationId/:messageId/subtree', validateMessageReq, async (req, res) => {
+  try {
+    const { conversationId, messageId } = req.params;
+    if (await rejectSubagentThreadWrite(req, res, conversationId)) {
+      return;
+    }
+    const result = await deleteMessageSubtree(
+      { deleteMessageSubtree: db.deleteMessageSubtree },
+      { user: req.user.id, conversationId, messageId },
+    );
+    if (!result.ok) {
+      return res.status(404).json({ error: 'Message not found' });
+    }
+    res.json({ conversationId, messageId, deletedMessageIds: result.deletedMessageIds });
+  } catch (error) {
+    logger.error('Error deleting message subtree:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 module.exports = router;

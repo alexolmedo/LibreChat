@@ -217,6 +217,7 @@ export enum MutationKeys {
   queueLiveCompaction = 'queueLiveCompaction',
   enqueueAgentQueuedTurn = 'enqueueAgentQueuedTurn',
   cancelAgentQueuedTurn = 'cancelAgentQueuedTurn',
+  deleteMessageSubtree = 'deleteMessageSubtree',
   /** Whole-array favorites write, keyed so every hook instance's write is
    *  visible to the others through the query client. */
   updateFavorites = 'updateFavorites',

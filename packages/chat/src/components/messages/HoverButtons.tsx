@@ -19,6 +19,7 @@ import type { TConversation, TMessage, TFeedback } from 'librechat-data-provider
 import type { NamedExoticComponent, ReactNode } from 'react';
 import type { MessageUsageProps } from '../../react/messages/host';
 import {
+  DeleteMessageSlot,
   MessageAudioSlot,
   MessageUsageSlot,
   PlaygroundEditingContext,
@@ -50,6 +51,8 @@ type THoverButtons = {
   getLatestMessageId?: () => string | undefined;
   isLast: boolean;
   index: number;
+  /** Responses sharing this row's parent; a response is deletable only when it has one. */
+  siblingCount?: number;
   handleFeedback?: ({ feedback }: { feedback: TFeedback | undefined }) => void;
 };
 
@@ -216,6 +219,7 @@ const Toolbar: NamedExoticComponent<ToolbarProps> = memo(function Toolbar({
   latestMessageId,
   getLatestMessageId,
   isLast,
+  siblingCount,
   handleFeedback,
   isSubmitting,
   readOnly,
@@ -471,6 +475,22 @@ const Toolbar: NamedExoticComponent<ToolbarProps> = memo(function Toolbar({
         />
       )}
 
+      {/* Delete Branch: a user message takes every branch below it with it, while a
+          response is offered only when a sibling remains to fall back to. This is
+          distinct from the Options menu's single-message delete. */}
+      {!isSubagentThreadReadOnly &&
+        (isCreatedByUser || (siblingCount ?? 1) > 1) &&
+        !isEditing &&
+        !isActiveStreamingMessage &&
+        conversation.conversationId != null && (
+          <DeleteMessageSlot
+            message={message}
+            conversationId={conversation.conversationId}
+            disabled={isSubmitting || hasPendingTurn}
+            isResponse={!isCreatedByUser}
+            isLast={isLast}
+          />
+        )}
       {/* Regenerate Button: mounted for as long as the row has a rerun to offer, and concealed
           while a run is in flight. Every row loses and regains its rerun together when a run
           starts and ends; unmounting and remounting a button on each of them is a layout of the

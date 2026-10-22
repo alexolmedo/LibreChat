@@ -431,6 +431,25 @@ export type BranchMessageOptions = MutationOptions<
   Error
 >;
 
+export type TDeleteMessageSubtreeRequest = {
+  conversationId: string;
+  messageId: string;
+};
+
+export type TDeleteMessageSubtreeResponse = {
+  conversationId: string;
+  messageId: string;
+  /** The root message and every message descending from it. */
+  deletedMessageIds: string[];
+};
+
+export type DeleteMessageSubtreeOptions = MutationOptions<
+  TDeleteMessageSubtreeResponse,
+  TDeleteMessageSubtreeRequest,
+  unknown,
+  Error
+>;
+
 export type TLogoutResponse = {
   message: string;
   redirect?: string;

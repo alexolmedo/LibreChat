@@ -60,6 +60,17 @@ export type MessageSlotProps = {
   message: TMessage;
 };
 
+/** What the app's delete action renders from; the host owns the confirmation and the write. */
+export type DeleteMessageSlotProps = {
+  message: TMessage;
+  conversationId: string;
+  /** Withheld while a turn is generating or the row is not acknowledged yet. */
+  disabled?: boolean;
+  /** A model response rather than a user message; changes only the copy. */
+  isResponse?: boolean;
+  isLast?: boolean;
+};
+
 /** What the activity slot renders the background activity of a row from. */
 export type ActivitySlotProps = {
   conversationId: string;
@@ -243,6 +254,8 @@ export interface MessagesHost {
   /** Renders the app's read-aloud control, or `null` while read-aloud is off. */
   renderMessageAudio: (props: MessageAudioProps) => ReactNode;
   renderMessageUsage?: (props: MessageUsageProps) => ReactNode;
+  /** Renders the app's delete action, or `null` where message deletion is unavailable. */
+  renderDeleteMessage: (props: DeleteMessageSlotProps) => ReactNode;
   /** The element the app's conversation screenshot captures; none outside a screenshot provider. */
   useScreenshotTarget: () => RefObject<HTMLDivElement> | undefined;
   /** Whether the viewer asked the thread to follow new content to the bottom. */
@@ -360,6 +373,7 @@ const fallbackHost: MessagesHost = {
   useGetMessages: () => noMessages,
   useHasPendingTurn: () => false,
   renderMessageAudio: () => null,
+  renderDeleteMessage: () => null,
   useScreenshotTarget: () => useRef<HTMLDivElement>(null),
   useAutoScroll: () => false,
   useSeenSource: () => inertSeenSource,
@@ -470,4 +484,9 @@ export const MessageUsageSlot: NamedExoticComponent<MessageUsageProps> = memo(
 export function MessageIconSlot(props: MessageIconProps): ReactNode {
   const render = useMessagesHost().renderMessageIcon ?? defaultMessageIcon;
   return render == null ? null : render(props);
+}
+
+/** A row's delete action, drawn by the host's slot. */
+export function DeleteMessageSlot(props: DeleteMessageSlotProps): ReactNode {
+  return useMessagesHost().renderDeleteMessage(props);
 }
