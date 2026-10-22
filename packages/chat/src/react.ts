@@ -233,6 +233,7 @@ export {
   PlaygroundEditingContext,
   setDefaultMessagesHost,
   setDefaultMessageIcon,
+  DeleteMessageSlot,
   MessageIconSlot,
 } from './react/messages/host';
 export type {
@@ -257,6 +258,7 @@ export type {
   MessageUsageProps,
   MessageAudioButtonProps,
   MessageSlotProps,
+  DeleteMessageSlotProps,
   WakeupSlotProps,
   EventNoticeSlotProps,
   EventSubscriptionSlotProps,

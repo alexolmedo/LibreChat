@@ -188,6 +188,7 @@ const ContentRender: NamedExoticComponent<ContentRenderProps> = memo(function Co
           latestMessageId={latestMessageId}
           getLatestMessageId={getLatestMessageId}
           handleFeedback={handleFeedback}
+          siblingCount={siblingCount}
           isLast={isLast}
         />
       }

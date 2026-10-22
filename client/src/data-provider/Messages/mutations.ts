@@ -115,6 +115,69 @@ type BranchMessageContext = {
   conversationId: string | null;
 };
 
+type DeleteMessageSubtreeContext = {
+  previousMessages: t.TMessage[] | undefined;
+  conversationId: string;
+};
+
+/**
+ * Deletes a message and every branch descending from it, then drops the deleted
+ * rows from the conversation's message cache. The active branch tail is derived
+ * from that cache, so removing the subtree is what moves the view to the newest
+ * surviving sibling under the parent, or to the parent itself.
+ */
+export const useDeleteMessageSubtreeMutation = (
+  _options?: t.DeleteMessageSubtreeOptions,
+): UseMutationResult<
+  t.TDeleteMessageSubtreeResponse,
+  Error,
+  t.TDeleteMessageSubtreeRequest,
+  DeleteMessageSubtreeContext
+> => {
+  const queryClient = useQueryClient();
+  const { onSuccess, onError, onMutate: userOnMutate, ...options } = _options ?? {};
+
+  const mutationOptions: UseMutationOptions<
+    t.TDeleteMessageSubtreeResponse,
+    Error,
+    t.TDeleteMessageSubtreeRequest,
+    DeleteMessageSubtreeContext
+  > = {
+    mutationKey: [MutationKeys.deleteMessageSubtree],
+    mutationFn: (variables: t.TDeleteMessageSubtreeRequest) =>
+      dataService.deleteMessageSubtree(variables),
+    onMutate: async (vars) => {
+      await userOnMutate?.(vars);
+      const messagesKey = [QueryKeys.messages, vars.conversationId];
+      await queryClient.cancelQueries(messagesKey);
+      return {
+        conversationId: vars.conversationId,
+        previousMessages: queryClient.getQueryData<t.TMessage[]>(messagesKey),
+      };
+    },
+    onError: (error, vars, context) => {
+      if (context?.previousMessages !== undefined) {
+        queryClient.setQueryData(
+          [QueryKeys.messages, context.conversationId],
+          context.previousMessages,
+        );
+      }
+      onError?.(error, vars, context);
+    },
+    onSuccess: (data, vars, context) => {
+      const removed = new Set(data.deletedMessageIds);
+      queryClient.setQueryData<t.TMessage[]>(
+        [QueryKeys.messages, data.conversationId || vars.conversationId],
+        (previous) => previous?.filter((message) => !removed.has(message.messageId)) ?? previous,
+      );
+      onSuccess?.(data, vars, context);
+    },
+    ...options,
+  };
+
+  return useMutation(mutationOptions);
+};
+
 export const useBranchMessageMutation = (
   conversationId: string | null,
   _options?: t.BranchMessageOptions,

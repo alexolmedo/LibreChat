@@ -19,6 +19,7 @@ export function createMessagesHost(overrides: Partial<MessagesHost> = {}): Messa
     useGetMessages: () => () => undefined,
     useHasPendingTurn: () => false,
     renderMessageAudio: () => null,
+    renderDeleteMessage: () => null,
     useScreenshotTarget: () => undefined,
     useAutoScroll: () => false,
     useIsCompactionCovered: () => false,
