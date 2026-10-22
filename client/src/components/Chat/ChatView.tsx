@@ -21,6 +21,7 @@ import type { ChatFormValues } from '~/common';
 import { AddedChatContext, ChatFormProvider, useChatContext, useFileMapContext } from '~/Providers';
 import { AgentsMapContext, useAgentsMapContext } from '~/Providers/AgentsMapContext';
 import { ComposerPreferencesContext } from '~/Providers/ComposerPreferencesContext';
+import useOpenAtLatestMessage from '~/hooks/Messages/useOpenAtLatestMessage';
 import Footer, { useLandingFooter, useConfiguredFooter } from './Footer';
 import { FIXED_RUN_PARAM } from '~/components/Automations/fixed/route';
 import { ConversationFilesProvider } from '~/Providers/MediaContext';
@@ -122,6 +123,9 @@ function ChatViewScreen({
 }: ChatViewScreenProps) {
   const { messages, isLoading, isFetching } = useChatSessionMessages(conversationId, index);
   const pauses = useDrawnAskPauses(messages);
+  /** Land the opened conversation on its newest turn before the first paint; the
+   *  sibling atoms the thread renders from are written in a layout effect. */
+  useOpenAtLatestMessage(messages, conversationId);
   useBranchRecall({
     conversationId,
     messages,

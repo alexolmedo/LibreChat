@@ -10,7 +10,8 @@ export interface DeleteMessageSubtreeDeps {
 }
 
 export type DeleteMessageSubtreeResult =
-  { ok: true; deletedMessageIds: string[] } | { ok: false; error: { code: 'not_found' } };
+  | { ok: true; deletedMessageIds: string[] }
+  | { ok: false; error: { code: 'not_found' } };
 
 /**
  * Deletes one message and every branch descending from it.
