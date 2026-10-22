@@ -6,9 +6,9 @@ require('./helpers');
  * Fork-local helper for deployments whose `deploy-compose.yml` points the api service at
  * an image built from this checkout (`Dockerfile.local`) instead of the published one.
  * Such an image cannot be pulled, so the deployed-update flow has to rebuild it after
- * rebasing: refresh the upstream base, recompile the packages the image copies, and
- * rebuild the image itself. Both compiled packages must come from the same source as
- * `api/`, or the new server code runs against stale packages.
+ * rebasing: refresh the upstream base, recompile the packages and client build the image
+ * copies, and rebuild the image itself. The `api/` wiring, the compiled packages and the
+ * client build must come from the same checkout, or the app runs against stale artifacts.
  *
  * Run `node config/local-image.js [image]` to rebuild without an update.
  */

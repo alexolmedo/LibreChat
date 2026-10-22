@@ -1816,6 +1816,14 @@ export function deleteMessage(payload: {
   );
 }
 
+/** Deletes a message and every branch descending from it. */
+export const deleteMessageSubtree = ({
+  conversationId,
+  messageId,
+}: m.TDeleteMessageSubtreeRequest): Promise<m.TDeleteMessageSubtreeResponse> => {
+  return request.delete(endpoints.messageSubtree({ conversationId, messageId }));
+};
+
 export interface OwnerMessageText {
   canonicalText: string;
   messageId: string;

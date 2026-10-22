@@ -43,6 +43,7 @@ function renderHoverButtons({
   conversation: targetConversation = conversation,
   isLast = false,
   latestMessageId = 'assistant-1',
+  siblingCount,
   getCanCopy = () => hasCopyableText({ text: message.text, content: message.content }),
   handleFeedback,
   thread,
@@ -54,6 +55,7 @@ function renderHoverButtons({
   conversation?: TConversation;
   isLast?: boolean;
   latestMessageId?: string;
+  siblingCount?: number;
   getCanCopy?: () => boolean;
   handleFeedback?: () => void;
   /** The rows the hover controls resolve the message's parent from. Omitted, the
@@ -96,6 +98,7 @@ function renderHoverButtons({
                 copyToClipboard={jest.fn()}
                 getCanCopy={getCanCopy}
                 latestMessageId={latestMessageId}
+                siblingCount={siblingCount}
                 handleFeedback={handleFeedback}
               />
             </MemoryRouter>
@@ -793,5 +796,55 @@ describe('HoverButtons read aloud', () => {
     readAloud({ text: ':::thinking\nLet me work out 2 + 2 first.\n:::\nThe answer is 4.' });
 
     expect(spoken).toEqual(['The answer is 4.']);
+  });
+});
+
+describe('HoverButtons delete affordance', () => {
+  it('offers delete on a user message', () => {
+    renderHoverButtons({ isSubmitting: false });
+
+    expect(screen.getByRole('button', { name: 'Delete branch' })).toBeEnabled();
+  });
+
+  it('disables delete while a generation is in flight', () => {
+    renderHoverButtons({ isSubmitting: true });
+
+    expect(screen.getByRole('button', { name: 'Delete branch' })).toBeDisabled();
+  });
+
+  it('withholds delete on a response with no sibling responses', () => {
+    const assistantMessage = {
+      ...userMessage,
+      messageId: 'assistant-1',
+      isCreatedByUser: false,
+      text: 'Answer',
+    } as TMessage;
+
+    renderHoverButtons({
+      isSubmitting: false,
+      message: assistantMessage,
+      latestMessageId: assistantMessage.messageId,
+      siblingCount: 1,
+    });
+
+    expect(screen.queryByRole('button', { name: 'Delete response' })).toBeNull();
+  });
+
+  it('offers delete on a response that has sibling responses', () => {
+    const assistantMessage = {
+      ...userMessage,
+      messageId: 'assistant-1',
+      isCreatedByUser: false,
+      text: 'Answer',
+    } as TMessage;
+
+    renderHoverButtons({
+      isSubmitting: false,
+      message: assistantMessage,
+      latestMessageId: assistantMessage.messageId,
+      siblingCount: 2,
+    });
+
+    expect(screen.getByRole('button', { name: 'Delete response' })).toBeEnabled();
   });
 });
