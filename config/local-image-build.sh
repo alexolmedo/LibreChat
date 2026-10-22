@@ -17,3 +17,6 @@ fi
 npm run build:data-provider
 npm run build:data-schemas
 npm run build:api
+npm run build:client-package
+npm run build:chat
+npm run build:client

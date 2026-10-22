@@ -1,3 +1,4 @@
+export * from './delete';
 export * from './parts';
 export * from './previews';
 export * from './page';

@@ -241,6 +241,7 @@ const messagesHost: MessagesHost = {
   useGetMessages: () => () => undefined,
   useHasPendingTurn: () => false,
   renderMessageAudio: () => null,
+  renderDeleteMessage: () => null,
   useScreenshotTarget: () => undefined,
   useAutoScroll: () => false,
   useConversationMessages: () => undefined,

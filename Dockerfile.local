@@ -4,16 +4,17 @@
 # bind-mounted, so a source change here reaches the running container only through a
 # rebuild. A full `Dockerfile.multi --target api-build` build re-runs npm ci several
 # times plus the Vite client build, which this host cannot take; this derives from the
-# pinned upstream image and replaces just the packages that changed.
+# pinned upstream image and replaces just the artifacts that changed.
 #
 # Update flow: `npm run rebase:deployed` refreshes the base, recompiles the packages
 # this file copies, and rebuilds this image — see config/local-image.js. A manual
 # rebuild is `node config/local-image.js`.
 #
-# The COPYs shadow the base image's own dists, so both packages must be rebuilt from the
-# same source as api/ on every update, and the base must be refreshed in the same pass:
-# a newer base with older dists here is a mixed build. `--pull` in the build command
-# fetches BASE fresh, and the update script prints the resolved digest.
+# The COPYs shadow the base image's own sources and dists, so `api/`, the compiled
+# packages and the client build must come from the same checkout on every update, and
+# the base must be refreshed in the same pass: a newer base with older sources here is
+# a mixed build. `--pull` in the build command fetches BASE fresh, and the update
+# script prints the resolved digest.
 # The base's baked node_modules must also carry every dependency the overlaid dists
 # require: the `librechat-ai/` path is the one upstream republishes per dev build (the
 # older `danny-avila/` path went stale on 2026-10-01, missing @simplewebauthn/server and
@@ -21,5 +22,8 @@
 ARG BASE=registry.librechat.ai/librechat-ai/librechat-dev-api:latest
 FROM ${BASE}
 
+COPY api/ /app/api/
 COPY packages/data-provider/dist /app/packages/data-provider/dist
+COPY packages/data-schemas/dist /app/packages/data-schemas/dist
 COPY packages/api/dist /app/packages/api/dist
+COPY client/dist /app/client/dist
