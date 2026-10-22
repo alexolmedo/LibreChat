@@ -31,6 +31,7 @@ import { OwnerTextProvider } from './Messages/PrivateText';
 import { TargetContext } from '~/Providers/TargetContext';
 import PlaygroundHost from './Playground/Host';
 import useTarget from '~/hooks/Chat/target';
+import useOpenAtLatestMessage from '~/hooks/Messages/useOpenAtLatestMessage';
 import { useAddedResponse } from '~/hooks';
 import Presentation from './Presentation';
 import WelcomeBackdrop from './Backdrop';
@@ -171,6 +172,9 @@ function ChatViewPane({
   conversationId?: string;
 }) {
   const rootSubmission = useAtomValue(submissionByIndex(index));
+  /** Land the opened conversation on its newest turn before the first paint; the
+   *  sibling atoms the thread renders from are written in a layout effect. */
+  useOpenAtLatestMessage(messages, conversationId);
   const { saveDrafts } = useChatSettings();
   const enterToSend = useRecoilValue(store.enterToSend);
   const autoSendText = useRecoilValue(store.autoSendText);
