@@ -2735,7 +2735,8 @@ export function createMessageMethods(
       const terminal = task?.status === 'completed' || task?.status === 'error';
       const wakeupEligible = kind !== 'wakeup' || task?.completionWakeup === true;
       const resultClaim = task?.resultClaim as
-        { kind?: unknown; claimId?: unknown; batchId?: unknown } | undefined;
+        | { kind?: unknown; claimId?: unknown; batchId?: unknown }
+        | undefined;
       const replay =
         resultClaim?.kind === kind &&
         resultClaim.claimId === claimId &&

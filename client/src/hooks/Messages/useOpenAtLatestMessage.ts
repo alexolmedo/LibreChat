@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useStore } from 'jotai';
 import { Constants } from 'librechat-data-provider';
+import { getBranchSiblingIndexesForTarget } from '@librechat/chat';
+import { siblingIdxFamily, siblingKey } from '@librechat/chat/react';
 import type { TMessage } from 'librechat-data-provider';
-import { siblingIdxFamily, siblingKey } from '~/components/Chat/Messages/Thread/state';
-import { getBranchSiblingIndexesForTarget } from '~/utils';
 
 /**
  * Lands a conversation on its newest message when it opens, even when that
