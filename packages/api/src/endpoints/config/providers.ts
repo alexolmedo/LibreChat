@@ -1,8 +1,9 @@
-import { Providers } from '@librechat/agents';
 import { EModelEndpoint } from 'librechat-data-provider';
+import { Providers, TitleMethod } from '@librechat/agents';
 import type { TEndpoint } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { InitializeResultBase, ProviderInitializeParams } from '~/types';
+import { DEFAULT_STRUCTURED_TITLE_PROMPT, DEFAULT_TITLE_PROMPT } from '~/conversations/titlePrompt';
 import { resolveCustomEndpointSecrets } from '~/admin/secrets';
 import { initializeAnthropic } from '../anthropic/initialize';
 import { initializeBedrock } from '../bedrock/initialize';
@@ -161,12 +162,21 @@ export function resolveTitleConfig({
   const pick = <K extends keyof TitleConfig>(field: K): TitleConfig[K] =>
     layers.find((layer) => layer[field] != null)?.[field];
   const routing = layers.find((layer) => layer.titleEndpoint != null || layer.titleModel != null);
+  const titleMethod = pick('titleMethod');
+  /** Like the upstream agent default, titles must never surface personal or
+   * sensitive conversation content. Endpoint configuration can still replace
+   * the prompt, but an unset prompt gets the workplace-safe default matching
+   * the output contract the chosen method uses. */
+  const defaultTitlePrompt =
+    titleMethod === TitleMethod.FUNCTIONS || titleMethod === TitleMethod.STRUCTURED
+      ? DEFAULT_STRUCTURED_TITLE_PROMPT
+      : DEFAULT_TITLE_PROMPT;
   return {
     titleConvo: pick('titleConvo'),
     titleEndpoint: routing?.titleEndpoint,
     titleModel: routing?.titleModel,
-    titleMethod: pick('titleMethod'),
-    titlePrompt: pick('titlePrompt'),
+    titleMethod,
+    titlePrompt: pick('titlePrompt') ?? defaultTitlePrompt,
     titlePromptTemplate: pick('titlePromptTemplate'),
   };
 }
