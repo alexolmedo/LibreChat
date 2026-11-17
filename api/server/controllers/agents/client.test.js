@@ -24,6 +24,7 @@ const { Providers } = require('@librechat/agents');
 const { getTenantId, tenantStorage } = require('@librechat/data-schemas');
 const { Constants, ContentTypes, EModelEndpoint, ErrorTypes } = require('librechat-data-provider');
 const {
+  DEFAULT_TITLE_PROMPT,
   GenerationJobManager,
   createStreamServices,
   createToolExecuteHandler,
@@ -5030,7 +5031,7 @@ describe('AgentClient - titleConvo', () => {
 
       expect(mockRun.generateTitle).toHaveBeenCalledWith(
         expect.objectContaining({
-          titlePrompt: undefined,
+          titlePrompt: DEFAULT_TITLE_PROMPT,
           titlePromptTemplate: undefined,
           titleMethod: undefined,
         }),

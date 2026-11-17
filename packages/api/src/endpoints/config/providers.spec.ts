@@ -7,6 +7,10 @@ import {
   resolveTitleConfig,
   resolveTitleTiming,
 } from './providers';
+import {
+  DEFAULT_STRUCTURED_TITLE_PROMPT,
+  DEFAULT_TITLE_PROMPT,
+} from '../../conversations/titlePrompt';
 
 const buildAppConfig = (
   customEndpoints: Array<{ name: string; baseURL?: string; apiKey?: string; provider?: string }>,
@@ -251,12 +255,26 @@ describe('resolveTitleConfig', () => {
     titlePromptTemplate: 'OpenAI template: {convo}',
   } as const;
 
-  it('returns no settings when nothing is configured', () => {
-    expect(resolveTitleConfig({ endpoint: EModelEndpoint.openAI })).toEqual({});
+  it('returns the safe default prompt when nothing is configured', () => {
+    expect(resolveTitleConfig({ endpoint: EModelEndpoint.openAI })).toEqual({
+      titlePrompt: DEFAULT_TITLE_PROMPT,
+    });
     expect(
       resolveTitleConfig({ appConfig: {} as AppConfig, endpoint: EModelEndpoint.openAI }),
-    ).toEqual({});
+    ).toEqual({ titlePrompt: DEFAULT_TITLE_PROMPT });
   });
+
+  it.each(['functions', 'structured'] as const)(
+    'returns the structured safe default prompt for the %s method',
+    (titleMethod) => {
+      const appConfig = withEndpoints({ [EModelEndpoint.openAI]: { titleMethod } });
+
+      expect(resolveTitleConfig({ appConfig, endpoint: EModelEndpoint.openAI })).toEqual({
+        titleMethod,
+        titlePrompt: DEFAULT_STRUCTURED_TITLE_PROMPT,
+      });
+    },
+  );
 
   it('keeps the endpoint title settings when `all` sets only other keys', () => {
     const appConfig = withEndpoints({

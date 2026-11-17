@@ -17,5 +17,6 @@ export * from './read';
 export * from './retention';
 export * from './save';
 export * from './title';
+export * from './titlePrompt';
 export * from './rename';
 export * from './metadata';
