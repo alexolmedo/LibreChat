@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { execSync } = require('child_process');
 
 require('./helpers');
@@ -13,10 +15,18 @@ require('./helpers');
  * Run `node config/local-image.js [image]` to rebuild without an update.
  */
 
-/** Must match the BASE default in Dockerfile.local. The `librechat-ai/` path is the
- *  one upstream republishes per dev build; the older `danny-avila/` path is frozen. */
-const BASE_IMAGE = 'registry.librechat.ai/librechat-ai/librechat-dev-api:latest';
 const DOCKERFILE = 'Dockerfile.local';
+/** Read the pinned base from Dockerfile.local so the pull and the build cannot drift
+ *  apart. The `librechat-ai/` path is the one upstream republishes per dev build; the
+ *  older `danny-avila/` path is frozen. */
+const BASE_IMAGE = fs
+  .readFileSync(path.join(__dirname, '..', DOCKERFILE), 'utf8')
+  .match(/^ARG BASE=(.+)$/m)?.[1]
+  ?.trim();
+
+if (!BASE_IMAGE) {
+  throw new Error(`Could not read the pinned BASE from ${DOCKERFILE}`);
+}
 const BUILD_TOOLCHAIN_IMAGE = 'node:24.16.0-alpine';
 const BUILD_SCRIPT = 'config/local-image-build.sh';
 

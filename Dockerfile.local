@@ -6,20 +6,23 @@
 # times plus the Vite client build, which this host cannot take; this derives from the
 # pinned upstream image and replaces just the artifacts that changed.
 #
-# Update flow: `npm run rebase:deployed` refreshes the base, recompiles the packages
-# this file copies, and rebuilds this image — see config/local-image.js. A manual
-# rebuild is `node config/local-image.js`.
+# Update flow: `npm run rebase:deployed` recompiles the packages this file copies and
+# rebuilds this image — see config/local-image.js. A manual rebuild is
+# `node config/local-image.js`.
+#
+# The base is pinned by digest so a rebuild cannot silently follow `:latest`; refreshing
+# it is a deliberate change to this ARG (config/local-image.js reads it, so the pull and
+# the build always use the same image). The update script prints the resolved digest.
 #
 # The COPYs shadow the base image's own sources and dists, so `api/`, the compiled
 # packages and the client build must come from the same checkout on every update, and
 # the base must be refreshed in the same pass: a newer base with older sources here is
-# a mixed build. `--pull` in the build command fetches BASE fresh, and the update
-# script prints the resolved digest.
+# a mixed build.
 # The base's baked node_modules must also carry every dependency the overlaid dists
 # require: the `librechat-ai/` path is the one upstream republishes per dev build (the
 # older `danny-avila/` path went stale on 2026-10-01, missing @simplewebauthn/server and
 # @librechat/agents 4.0.4 that main now needs).
-ARG BASE=registry.librechat.ai/librechat-ai/librechat-dev-api:latest
+ARG BASE=registry.librechat.ai/librechat-ai/librechat-dev-api@sha256:08a4895ae4c858e4ba3b1691e3da7c5fa672850399db83af49df8a20c78d786a
 FROM ${BASE}
 
 COPY api/ /app/api/

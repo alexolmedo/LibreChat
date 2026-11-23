@@ -62,20 +62,23 @@ services:
         max-size: "10m"
         max-file: "3"
 
-#  admin-panel:
-#    image: registry.librechat.ai/librechat-ai/librechat-admin-panel:latest
-#    container_name: admin-panel
-#    depends_on:
-#      - api
-#    restart: always
-#    environment:
-#      - PORT=3000
-#      # Plain expansion (not :?) so `docker compose down`/`pull` still run when this is unset.
-#      # The panel itself refuses to start without it; set ADMIN_PANEL_SESSION_SECRET in .env.
-#      - SESSION_SECRET=${ADMIN_PANEL_SESSION_SECRET}
-#      - API_SERVER_URL=http://api:3080
-#      - VITE_API_BASE_URL=${DOMAIN_CLIENT:-http://localhost}
-#      - SESSION_COOKIE_SECURE=${ADMIN_PANEL_SESSION_COOKIE_SECURE:-false}
+  admin-panel:
+    image: registry.librechat.ai/librechat-ai/librechat-admin-panel:latest
+    container_name: admin-panel
+    depends_on:
+      - api
+    restart: always
+    ports:
+      - 127.0.0.1:3000:3000
+    environment:
+      - PORT=3000
+      # Plain expansion (not :?) so `docker compose down`/`pull` still run when this is unset.
+      # The panel itself refuses to start without it; set ADMIN_PANEL_SESSION_SECRET in .env.
+      - SESSION_SECRET=${ADMIN_PANEL_SESSION_SECRET}
+      - API_SERVER_URL=http://api:3080
+      - VITE_API_BASE_URL=${DOMAIN_CLIENT:-http://localhost}
+      - SESSION_COOKIE_SECURE=${ADMIN_PANEL_SESSION_COOKIE_SECURE:-false}
+      - ADMIN_PANEL_TRUSTED_ORIGINS=${ADMIN_PANEL_URL}
 #  client:
 #    image: docker.io/library/nginx:1.31.9-alpine
 #    container_name: LibreChat-NGINX
