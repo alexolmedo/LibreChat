@@ -13,6 +13,8 @@
   ],
   "scripts": {
     "prepare": "node -e \"import('husky').then((h) => h.default()).catch(() => {})\"",
+    "postinstall": "node config/patch-agents.js",
+    "patch:agents": "node config/patch-agents.js",
     "update": "node config/update.js",
     "add-balance": "node config/add-balance.js",
     "set-balance": "node config/set-balance.js",
