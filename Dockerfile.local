@@ -30,3 +30,9 @@ COPY packages/data-provider/dist /app/packages/data-provider/dist
 COPY packages/data-schemas/dist /app/packages/data-schemas/dist
 COPY packages/api/dist /app/packages/api/dist
 COPY client/dist /app/client/dist
+
+# Complete native web-search error results (for example DeepSeek's
+# `max_uses_exceeded`) until @librechat/agents carries the fix. The base image's
+# baked node_modules would otherwise ship the unpatched handler.
+COPY config/patch-agents.js /tmp/patch-agents.js
+RUN node /tmp/patch-agents.js /app/node_modules/@librechat/agents
