@@ -857,6 +857,38 @@ describe('Amazon Model Tests', () => {
     });
   });
 
+  describe('Amazon Ergo Models', () => {
+    it.each([
+      ['ergo-1.0', 'ergo-1.0'],
+      ['global.amazon.ergo-1.0', 'global.amazon.ergo-1.0'],
+    ])('should price %s at the global rate', (model, key) => {
+      expect(getValueKey(model, EModelEndpoint.bedrock)).toBe(key);
+      expect(getMultiplier({ model, tokenType: 'prompt' })).toBe(tokenValues[key].prompt);
+      expect(getMultiplier({ model, tokenType: 'completion' })).toBe(tokenValues[key].completion);
+    });
+
+    it('should apply the US profile premium and its cache rates', () => {
+      expect(getValueKey('us.amazon.ergo-1.0', EModelEndpoint.bedrock)).toBe('us.amazon.ergo-1.0');
+      expect(getMultiplier({ model: 'us.amazon.ergo-1.0', tokenType: 'prompt' })).toBe(
+        tokenValues['us.amazon.ergo-1.0'].prompt,
+      );
+      expect(getMultiplier({ model: 'us.amazon.ergo-1.0', tokenType: 'completion' })).toBe(
+        tokenValues['us.amazon.ergo-1.0'].completion,
+      );
+      expect(getCacheMultiplier({ model: 'us.amazon.ergo-1.0', cacheType: 'read' })).toBe(
+        cacheTokenValues['us.amazon.ergo-1.0'].read,
+      );
+    });
+
+    it('should apply global cache rates to the base and global profiles', () => {
+      for (const model of ['ergo-1.0', 'global.amazon.ergo-1.0']) {
+        const key = model === 'ergo-1.0' ? 'ergo-1.0' : 'global.amazon.ergo-1.0';
+        expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(cacheTokenValues[key].write);
+        expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[key].read);
+      }
+    });
+  });
+
   describe('Amazon Titan Models', () => {
     it('should return correct pricing for titan-text-premier', () => {
       expect(getMultiplier({ model: 'titan-text-premier', tokenType: 'prompt' })).toBe(
@@ -1281,6 +1313,18 @@ describe('Moonshot/Kimi Model Tests - Pricing', () => {
       );
     });
 
+    it('should return each Kimi K3.1 Pro tier’s own cache multipliers', () => {
+      for (const model of ['kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed']) {
+        expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(
+          cacheTokenValues[model].write,
+        );
+        expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
+      }
+      expect(getCacheMultiplier({ model: 'kimi-k3.1-pro-highspeed', cacheType: 'write' })).not.toBe(
+        cacheTokenValues['kimi-k3.1-pro'].write,
+      );
+    });
+
     it('should handle Kimi cache multipliers with model variations', () => {
       const modelVariations = ['openrouter/kimi-k2', 'openrouter/kimi'];
 
@@ -1658,7 +1702,9 @@ describe('Google Model Tests', () => {
     'gemini-3.1-pro-preview',
     'gemini-3.1-pro-preview-customtools',
     'gemini-3.1-flash-lite-preview',
+    'gemini-4-carbon',
     'gemini-4-argon',
+    'gemini-4-hydrogen',
     'gemini-3.8-flash',
     'gemini-3.7-flash',
     'gemini-3.6-flash',
@@ -1711,7 +1757,9 @@ describe('Google Model Tests', () => {
       'gemini-3.1-pro-preview': 'gemini-3.1',
       'gemini-3.1-pro-preview-customtools': 'gemini-3.1',
       'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
+      'gemini-4-carbon': 'gemini-4-carbon',
       'gemini-4-argon': 'gemini-4-argon',
+      'gemini-4-hydrogen': 'gemini-4-hydrogen',
       'gemini-3.8-flash': 'gemini-3.8-flash',
       'gemini-3.7-flash': 'gemini-3.7-flash',
       'gemini-3.6-flash': 'gemini-3.6-flash',
@@ -1917,6 +1965,42 @@ describe('Google Model Tests', () => {
 
   it('should not apply a long-context premium tier to Gemini 4 Neon', () => {
     expect(getPremiumRate('gemini-4-neon', 'prompt', 900000)).toBeNull();
+  });
+
+  it('should apply the Gemini 4 Hydrogen rates', () => {
+    for (const model of ['gemini-4-hydrogen', 'models/gemini-4-hydrogen']) {
+      expect(getValueKey(model, EModelEndpoint.google)).toBe('gemini-4-hydrogen');
+      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
+        1.5,
+      );
+      expect(
+        getMultiplier({ model, tokenType: 'completion', endpoint: EModelEndpoint.google }),
+      ).toBe(7.5);
+      expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(1.5);
+      expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(0.075);
+    }
+  });
+
+  it('should not apply a long-context premium tier to Gemini 4 Hydrogen', () => {
+    expect(getPremiumRate('gemini-4-hydrogen', 'prompt', 900000)).toBeNull();
+  });
+
+  it('should apply the introductory Gemini 4 Carbon rates', () => {
+    for (const model of ['gemini-4-carbon', 'models/gemini-4-carbon']) {
+      expect(getValueKey(model, EModelEndpoint.google)).toBe('gemini-4-carbon');
+      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
+        2,
+      );
+      expect(
+        getMultiplier({ model, tokenType: 'completion', endpoint: EModelEndpoint.google }),
+      ).toBe(10);
+      expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(2);
+      expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(0.1);
+    }
+  });
+
+  it('should not apply a long-context premium tier to Gemini 4 Carbon', () => {
+    expect(getPremiumRate('gemini-4-carbon', 'prompt', 900000)).toBeNull();
   });
 
   it('should apply the introductory Flash rates to Gemini 3.6, 3.7 and 3.8 Flash', () => {
@@ -3244,6 +3328,12 @@ describe('Newer model pricing', () => {
     'deepseek-v4-flash',
     'deepseek-v4-pro',
     'kimi-k3',
+    'kimi-k3.1-pro',
+    'kimi-k3.1-pro-highspeed',
+    'abliterated-model',
+    'abliterated-model-large',
+    'abliterated-model-large-v2',
+    'abliterated-model-large-flash',
     'glm-4.7',
     'glm-4.7-flash',
     'glm-5.1',
@@ -3290,6 +3380,20 @@ describe('Newer model pricing', () => {
     expect(getMultiplier({ model: 'command-a-plus-05-2026', tokenType: 'prompt' })).toBe(
       tokenValues['command-a'].prompt,
     );
+  });
+});
+
+describe('Abliteration cache pricing', () => {
+  it('charges each model its documented cache rates', () => {
+    for (const model of [
+      'abliterated-model',
+      'abliterated-model-large',
+      'abliterated-model-large-v2',
+      'abliterated-model-large-flash',
+    ]) {
+      expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(cacheTokenValues[model].write);
+      expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
+    }
   });
 });
 

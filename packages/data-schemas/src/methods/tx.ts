@@ -102,6 +102,10 @@ const bedrockValues: Record<string, { prompt: number; completion: number }> = {
   'nova-pro': { prompt: 0.8, completion: 3.2 },
   'nova-premier': { prompt: 2.5, completion: 12.5 },
   'nova-2-lite': { prompt: 0.3, completion: 2.5 },
+  /* Ergo bills $1/$3 on the global profile and 10% more on the US profile. */
+  'ergo-1.0': { prompt: 1.0, completion: 3.0 },
+  'global.amazon.ergo-1.0': { prompt: 1.0, completion: 3.0 },
+  'us.amazon.ergo-1.0': { prompt: 1.1, completion: 3.3 },
   'deepseek.r1': { prompt: 1.35, completion: 5.4 },
   'moonshot.kimi': { prompt: 0.6, completion: 2.5 },
   'moonshot.kimi-k2': { prompt: 0.6, completion: 2.5 },
@@ -264,7 +268,8 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'gemini-3.6-flash': { prompt: 0.75, completion: 3.75 },
     'gemini-3.7-flash': { prompt: 0.75, completion: 3.75 },
     'gemini-3.8-flash': { prompt: 0.75, completion: 3.75 },
-    // Gemini 4 Argon introductory pricing through 2026-11-30; revert to { prompt: 4, completion: 20 } on 2026-12-01.
+    // Gemini 4 Carbon and Argon introductory pricing through 2026-11-30; revert to { prompt: 4, completion: 20 } on 2026-12-01.
+    'gemini-4-carbon': { prompt: 2, completion: 10 },
     'gemini-4-argon': { prompt: 2, completion: 10 },
     'gemini-4-hydrogen': getGeminiHydrogenRates(),
     'gemini-4-neon': { prompt: 3, completion: 15 },
@@ -331,6 +336,8 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'kimi-k2-thinking': { prompt: 0.6, completion: 2.5 },
     'kimi-k2-thinking-turbo': { prompt: 1.15, completion: 8.0 },
     'kimi-k3': { prompt: 3.0, completion: 15.0 },
+    'kimi-k3.1-pro': { prompt: 2.0, completion: 10.0 },
+    'kimi-k3.1-pro-highspeed': { prompt: 4.0, completion: 20.0 },
     'moonshot-v1': { prompt: 2.0, completion: 5.0 },
     'moonshot-v1-auto': { prompt: 2.0, completion: 5.0 },
     'moonshot-v1-8k': { prompt: 0.2, completion: 2.0 },
@@ -342,6 +349,11 @@ export const tokenValues: Record<string, { prompt: number; completion: number }>
     'moonshot-v1-128k': { prompt: 2.0, completion: 5.0 },
     'moonshot-v1-128k-vision': { prompt: 2.0, completion: 5.0 },
     'moonshot-v1-128k-vision-preview': { prompt: 2.0, completion: 5.0 },
+    // Abliteration
+    'abliterated-model': { prompt: 1.0, completion: 3.0 },
+    'abliterated-model-large': { prompt: 3.0, completion: 5.0 },
+    'abliterated-model-large-v2': { prompt: 3.0, completion: 5.0 },
+    'abliterated-model-large-flash': { prompt: 1.0, completion: 2.0 },
     'gpt-oss:20b': { prompt: 0.05, completion: 0.2 },
     'gpt-oss-20b': { prompt: 0.05, completion: 0.2 },
     'gpt-oss:120b': { prompt: 0.15, completion: 0.6 },
@@ -435,6 +447,10 @@ export const cacheTokenValues: Record<string, CacheRates> = {
   'claude-fable-5-2': { write: 10, read: 0.2 },
   'claude-mythos-5-1': { write: 12.5, read: 0.25 },
   'claude-mythos-5-2': { write: 10, read: 0.2 },
+  /* Cache lookup keys off the resolved price key, so both profiles need a row. */
+  'ergo-1.0': { write: 1.25, read: 0.03 },
+  'global.amazon.ergo-1.0': { write: 1.25, read: 0.03 },
+  'us.amazon.ergo-1.0': { write: 1.375, read: 0.033 },
   'gpt-4o': { write: 2.5, read: 1.25 },
   'gpt-4o-mini': { write: 0.15, read: 0.075 },
   'gpt-4.1': { write: 2, read: 0.5 },
@@ -494,6 +510,15 @@ export const cacheTokenValues: Record<string, CacheRates> = {
   'kimi-k2-0711-preview': { write: 0.6, read: 0.15 },
   'kimi-k2-thinking': { write: 0.6, read: 0.15 },
   'kimi-k2-thinking-turbo': { write: 1.15, read: 0.15 },
+  // Kimi K3.1 Pro - cache write: $2.00/1M (5m TTL), cache read: $0.20/1M
+  'kimi-k3.1-pro': { write: 2, read: 0.2 },
+  // Kimi K3.1 Pro Highspeed - cache write: $4.00/1M (5m TTL), cache read: $0.20/1M
+  'kimi-k3.1-pro-highspeed': { write: 4, read: 0.2 },
+  // Abliteration - cache read at 10% of input, cache write at the input rate
+  'abliterated-model': { write: 1, read: 0.1 },
+  'abliterated-model-large': { write: 3, read: 0.3 },
+  'abliterated-model-large-v2': { write: 3, read: 0.3 },
+  'abliterated-model-large-flash': { write: 1, read: 0.1 },
   // Gemini 3.1 Pro - cache write: $2.00/1M, cache read: $0.20/1M
   'gemini-3.1': { write: 2, read: 0.2 },
   // Gemini 3.1 Flash-Lite - cache write: $0.25/1M, cache read: $0.025/1M
@@ -506,7 +531,8 @@ export const cacheTokenValues: Record<string, CacheRates> = {
   'gemini-3.6-flash': { write: 0.75, read: 0.075 },
   'gemini-3.7-flash': { write: 0.75, read: 0.075 },
   'gemini-3.8-flash': { write: 0.75, read: 0.075 },
-  // Gemini 4 Argon (implicit caching only) introductory pricing through 2026-11-30; revert to { write: 4, read: 0.2 } on 2026-12-01.
+  // Gemini 4 Carbon and Argon (implicit caching only) introductory pricing through 2026-11-30; revert to { write: 4, read: 0.2 } on 2026-12-01.
+  'gemini-4-carbon': { write: 2, read: 0.1 },
   'gemini-4-argon': { write: 2, read: 0.1 },
   'gemini-4-hydrogen': { write: 1.5, read: getGeminiHydrogenRates().read },
   // Gemini 4 Neon supports implicit caching only.
