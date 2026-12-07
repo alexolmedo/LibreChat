@@ -6520,6 +6520,7 @@ const sharedAnthropicModels = [
  * availability); Opus 4.1 has no global profile, so it uses `us.`.
  */
 export const bedrockModels = [
+  'global.amazon.ergo-1.0',
   'global.anthropic.claude-fable-5-1',
   'global.anthropic.claude-fable-5',
   'global.anthropic.claude-opus-5-5',
@@ -6567,6 +6568,7 @@ export const defaultModels = {
   ],
   [EModelEndpoint.google]: [
     // Gemini 4 Models
+    'gemini-4-carbon',
     'gemini-4-neon',
     'gemini-4-hydrogen',
     'gemini-4-argon',

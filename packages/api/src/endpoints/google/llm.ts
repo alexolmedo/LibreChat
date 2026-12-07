@@ -36,8 +36,8 @@ type GeminiFlashThinkingRule = {
   blockedParams?: ReadonlyArray<string>;
 };
 
-/** Argon returns HTTP 400 for a candidate count; `n` is its OpenAI-compatible alias. */
-const geminiArgonBlockedParams = ['candidateCount', 'candidate_count', 'n'] as const;
+/** Gemini 4 models return HTTP 400 for a candidate count; `n` is its OpenAI-compatible alias. */
+const gemini4BlockedParams = ['candidateCount', 'candidate_count', 'n'] as const;
 
 /**
  * Gemini Flash models (3.5+) that drop the deprecated sampling parameters
@@ -49,17 +49,21 @@ const geminiArgonBlockedParams = ['candidateCount', 'candidate_count', 'n'] as c
  * most-specific-first so `gemini-3.5-flash-lite` resolves before the
  * `gemini-3.5-flash` prefix.
  *
- * Gemini 3.7 and 3.8 Flash and Gemini 4 Argon support only `low`/`medium`/`high`
- * and error on `minimal`, so an explicit `minimal` is substituted with the
- * nearest supported level. Argon shares the Flash request shape (sampling
- * ignored, `thinkingBudget` rejected); its allowlisted `cyber-permissive`
- * variant defaults to `high`. Gemini 4 Neon defaults to `high`, adds `xhigh`, rejects
- * `minimal` and `thinkingBudget` with HTTP 400, and supports implicit caching only.
+ * Gemini 3.7 and 3.8 Flash and Gemini 4 Carbon, Argon, and Hydrogen support
+ * only `low`/`medium`/`high` and error on `minimal`, so an explicit `minimal`
+ * is substituted with the nearest supported level. Gemini 4 shares the Flash
+ * request shape (sampling ignored, `thinkingBudget` rejected); Carbon and Argon
+ * default to `medium`, Argon's allowlisted `cyber-permissive` variant defaults
+ * to `high`, and Hydrogen defaults to `high` and adds `xhigh`. Gemini 4 Neon
+ * defaults to `high`, adds `xhigh`, rejects `minimal` and `thinkingBudget` with
+ * HTTP 400, and supports implicit caching only.
  * @see https://ai.google.dev/gemini-api/docs/latest-model#api-changes-and-parameter-updates
  * @see https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash
  * @see https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash
+ * @see https://ai.google.dev/gemini-api/docs/models/gemini-4-carbon
  * @see https://ai.google.dev/gemini-api/docs/models/gemini-4-argon
  * @see https://aistudio.google.com/docs/models/gemini-4-neon
+ * @see https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen
  */
 const geminiFlashThinkingRules: ReadonlyArray<GeminiFlashThinkingRule> = [
   {
@@ -73,7 +77,7 @@ const geminiFlashThinkingRules: ReadonlyArray<GeminiFlashThinkingRule> = [
     default: 'HIGH',
     substitutions: { MINIMAL: 'LOW', THINKING_LEVEL_UNSPECIFIED: 'HIGH' },
     blockedParams: [
-      ...geminiArgonBlockedParams,
+      ...gemini4BlockedParams,
       'cachedContent',
       'cached_content',
       'maxReasoningTokens',
@@ -83,13 +87,19 @@ const geminiFlashThinkingRules: ReadonlyArray<GeminiFlashThinkingRule> = [
     id: 'gemini-4-argon-cyber-permissive',
     default: 'HIGH',
     substitutions: { MINIMAL: 'LOW' },
-    blockedParams: geminiArgonBlockedParams,
+    blockedParams: gemini4BlockedParams,
+  },
+  {
+    id: 'gemini-4-carbon',
+    default: 'MEDIUM',
+    substitutions: { MINIMAL: 'LOW' },
+    blockedParams: gemini4BlockedParams,
   },
   {
     id: 'gemini-4-argon',
     default: 'MEDIUM',
     substitutions: { MINIMAL: 'LOW' },
-    blockedParams: geminiArgonBlockedParams,
+    blockedParams: gemini4BlockedParams,
   },
   { id: 'gemini-3.8-flash', default: 'MEDIUM', substitutions: { MINIMAL: 'LOW' } },
   { id: 'gemini-3.7-flash', default: 'MEDIUM', substitutions: { MINIMAL: 'LOW' } },
@@ -127,9 +137,12 @@ const googleThinkingLevels = new Set<GoogleThinkingLevel>([
  * regional default, which does not serve them. A configured regional location
  * moves to the multi-region that contains it, so data stays in the same
  * geography; a region outside `us` and `eu` is kept rather than sent to `global`.
+ * @see https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon
  * @see https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon
+ * @see https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen
  */
 const vertexMultiRegionOnlyModels = [
+  'gemini-4-carbon',
   'gemini-4-argon',
   'gemini-4-hydrogen',
   'gemini-4-neon',

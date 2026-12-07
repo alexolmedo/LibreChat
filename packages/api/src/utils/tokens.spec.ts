@@ -57,6 +57,15 @@ describe('Bedrock OpenAI context windows', () => {
   });
 });
 
+describe('Bedrock Amazon Ergo context windows', () => {
+  it.each(['amazon.ergo-1.0', 'us.amazon.ergo-1.0', 'global.amazon.ergo-1.0'])(
+    'resolves %s to the 1M window',
+    (model) => {
+      expect(getModelMaxTokens(model, EModelEndpoint.bedrock)).toBe(1000000);
+    },
+  );
+});
+
 describe('Bedrock NVIDIA Nemotron context windows', () => {
   it.each([
     ['nvidia.nemotron-super-3-120b', 256000],
@@ -294,9 +303,11 @@ describe('GPT-6 Astra', () => {
   });
 });
 
-describe('Gemini 4 Argon', () => {
+describe('Gemini 4 Carbon, Argon, and Hydrogen', () => {
   it('resolves the shared 1,048,576-token context window', () => {
+    expect(getModelMaxTokens('gemini-4-carbon', EModelEndpoint.google)).toBe(1048576);
     expect(getModelMaxTokens('gemini-4-argon', EModelEndpoint.google)).toBe(1048576);
+    expect(getModelMaxTokens('gemini-4-hydrogen', EModelEndpoint.google)).toBe(1048576);
   });
 
   it('matches the Argon key for prefixed and variant ids', () => {
@@ -304,6 +315,16 @@ describe('Gemini 4 Argon', () => {
     expect(getModelMaxTokens('gemini-4-argon-cyber-permissive', EModelEndpoint.google)).toBe(
       1048576,
     );
+  });
+
+  it('matches the Hydrogen key for prefixed and versioned ids', () => {
+    expect(getModelMaxTokens('models/gemini-4-hydrogen', EModelEndpoint.google)).toBe(1048576);
+    expect(getModelMaxTokens('gemini-4-hydrogen-latest', EModelEndpoint.google)).toBe(1048576);
+  });
+
+  it('matches the Carbon key for prefixed and versioned ids', () => {
+    expect(getModelMaxTokens('models/gemini-4-carbon', EModelEndpoint.google)).toBe(1048576);
+    expect(getModelMaxTokens('gemini-4-carbon-latest', EModelEndpoint.google)).toBe(1048576);
   });
 });
 
@@ -369,6 +390,8 @@ describe('newer windows for existing families', () => {
     ['z-ai/glm-5.2', 1048576],
     ['glm-5.3', 1048576],
     ['moonshotai/kimi-k3', 1048576],
+    ['kimi-k3.1-pro', 1048576],
+    ['kimi-k3.1-pro-highspeed', 1048576],
     ['kimi-k2.7-code', 262144],
     ['minimax-m3', 1048576],
     ['mistral-medium-3-5', 262144],
@@ -383,11 +406,26 @@ describe('newer windows for existing families', () => {
   });
 });
 
+describe('Abliteration windows', () => {
+  it.each([
+    ['abliterated-model', 262144],
+    ['abliterated-model-large', 1000000],
+    ['abliterated-model-large-v2', 1000000],
+    ['abliterated-model-large-flash', 1048576],
+  ])('resolves %s to %i tokens', (model, expected) => {
+    expect(getModelMaxTokens(model, EModelEndpoint.custom)).toBe(expected);
+  });
+});
+
 describe('vendor-prefixed model ids', () => {
   it('matches the model segment rather than the vendor prefix', () => {
     expect(getModelMaxTokens('moonshotai/kimi-k2', EModelEndpoint.openAI)).toBe(262144);
     expect(getModelMaxTokens('moonshot/kimi-k2', EModelEndpoint.openAI)).toBe(262144);
     expect(getModelMaxTokens('moonshotai/kimi-k3', EModelEndpoint.openAI)).toBe(1048576);
+    expect(getModelMaxTokens('moonshotai/kimi-k3.1-pro', EModelEndpoint.openAI)).toBe(1048576);
+    expect(getModelMaxTokens('moonshotai/kimi-k3.1-pro-highspeed', EModelEndpoint.openAI)).toBe(
+      1048576,
+    );
   });
 
   it('still resolves prefixed ids whose model segment alone has no match', () => {

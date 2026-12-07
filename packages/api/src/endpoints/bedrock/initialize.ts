@@ -23,6 +23,10 @@ import { checkUserKeyExpiry } from '~/utils';
 
 const BEDROCK_CREDENTIALS_ERROR = 'Bedrock credentials not provided. Please provide them again.';
 
+/** Ergo's reasoning shares the output budget; AWS's model card recommends at
+ *  least 8192 tokens so the final answer is not starved by reasoning. */
+const ERGO_DEFAULT_MAX_OUTPUT_TOKENS = 8192;
+
 type UserCredentialKey = 'accessKeyId' | 'secretAccessKey' | 'sessionToken' | 'bearerToken';
 type UserCredentialValue = string | number | boolean | object | null;
 type ParsedBedrockUserCredentials = Partial<Record<UserCredentialKey, UserCredentialValue>> & {
@@ -238,6 +242,8 @@ export async function initializeBedrock(
     profile?: string;
     guardrailConfig?: GuardrailConfiguration;
     applicationInferenceProfile?: string;
+    maxTokens?: number;
+    maxOutputTokens?: number;
   };
 
   if (bedrockConfig?.guardrailConfig) {
@@ -252,6 +258,15 @@ export async function initializeBedrock(
   if (model && bedrockConfig?.inferenceProfiles?.[model]) {
     const applicationInferenceProfile = extractEnvVariable(bedrockConfig.inferenceProfiles[model]);
     llmConfig.applicationInferenceProfile = applicationInferenceProfile;
+  }
+
+  if (
+    model?.includes('amazon.ergo-1.0') &&
+    llmConfig.maxTokens == null &&
+    llmConfig.maxOutputTokens == null
+  ) {
+    llmConfig.maxTokens = ERGO_DEFAULT_MAX_OUTPUT_TOKENS;
+    llmConfig.maxOutputTokens = ERGO_DEFAULT_MAX_OUTPUT_TOKENS;
   }
 
   /** Only include credentials if they're complete (accessKeyId and secretAccessKey are both set) */

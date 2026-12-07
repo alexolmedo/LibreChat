@@ -376,6 +376,13 @@ describe('resolveReasoningSetting', () => {
     ).toBe('reasoning_effort');
   });
 
+  it('exposes the max output budget for Bedrock Amazon models', () => {
+    const endpoint = `${EModelEndpoint.bedrock}-${BedrockProviders.Amazon}`;
+    expect((paramSettings[endpoint] ?? []).some((setting) => setting.key === 'maxTokens')).toBe(
+      true,
+    );
+  });
+
   it('supports Bedrock Claude but hides non-reasoning Bedrock families', () => {
     const anthropicEndpoint = `${EModelEndpoint.bedrock}-${BedrockProviders.Anthropic}`;
     expect(

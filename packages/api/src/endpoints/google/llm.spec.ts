@@ -1382,8 +1382,130 @@ describe('getGoogleConfig', () => {
       });
     });
 
+    it('should default Gemini 4 Carbon to medium thinkingLevel', () => {
+      const credentials = {
+        [AuthKeys.GOOGLE_API_KEY]: 'test-api-key',
+      };
+
+      const result = getGoogleConfig(credentials, {
+        modelOptions: {
+          model: 'gemini-4-carbon',
+        },
+      });
+
+      expect((result.llmConfig as Record<string, unknown>).thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'MEDIUM',
+      });
+      expect(result.llmConfig).toMatchObject({ maxOutputTokens: 65535 });
+    });
+
+    it('should remove ignored sampling, rejected legacy params, and candidate counts for Gemini 4 Carbon', () => {
+      const credentials = {
+        [AuthKeys.GOOGLE_API_KEY]: 'test-api-key',
+      };
+
+      const modelOptions = {
+        model: 'gemini-4-carbon',
+        temperature: 0.7,
+        presencePenalty: 0.5,
+        thinkingBudget: 5000,
+        candidateCount: 2,
+      } as unknown as t.GoogleParameters;
+
+      const result = getGoogleConfig(credentials, { modelOptions });
+
+      expect(result.llmConfig).not.toHaveProperty('temperature');
+      expect(result.llmConfig).not.toHaveProperty('presencePenalty');
+      expect(result.llmConfig).not.toHaveProperty('thinkingBudget');
+      expect(result.llmConfig).not.toHaveProperty('candidateCount');
+    });
+
+    it('should substitute minimal thinkingLevel with low for Gemini 4 Carbon', () => {
+      const credentials = {
+        [AuthKeys.GOOGLE_API_KEY]: 'test-api-key',
+      };
+
+      const result = getGoogleConfig(credentials, {
+        modelOptions: {
+          model: 'gemini-4-carbon',
+          thinkingLevel: ThinkingLevel.minimal,
+        },
+      });
+
+      expect((result.llmConfig as Record<string, unknown>).thinkingConfig).toMatchObject({
+        includeThoughts: true,
+        thinkingLevel: 'LOW',
+      });
+    });
+
+    it('should default Gemini 4 Hydrogen to high thinkingLevel', () => {
+      const credentials = {
+        [AuthKeys.GOOGLE_API_KEY]: 'test-api-key',
+      };
+
+      const result = getGoogleConfig(credentials, {
+        modelOptions: {
+          model: 'gemini-4-hydrogen',
+        },
+      });
+
+      expect((result.llmConfig as Record<string, unknown>).thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'HIGH',
+      });
+      expect(result.llmConfig).toMatchObject({ maxOutputTokens: 65536 });
+    });
+
+    it('should remove ignored sampling, rejected legacy params, and candidate counts for Gemini 4 Hydrogen', () => {
+      const credentials = {
+        [AuthKeys.GOOGLE_API_KEY]: 'test-api-key',
+      };
+
+      const modelOptions = {
+        model: 'gemini-4-hydrogen',
+        temperature: 0.7,
+        topP: 0.9,
+        topK: 40,
+        presencePenalty: 0.5,
+        frequencyPenalty: 0.5,
+        thinkingBudget: 5000,
+        candidateCount: 2,
+      } as unknown as t.GoogleParameters;
+
+      const result = getGoogleConfig(credentials, { modelOptions });
+
+      expect(result.llmConfig).not.toHaveProperty('temperature');
+      expect(result.llmConfig).not.toHaveProperty('topP');
+      expect(result.llmConfig).not.toHaveProperty('topK');
+      expect(result.llmConfig).not.toHaveProperty('presencePenalty');
+      expect(result.llmConfig).not.toHaveProperty('frequencyPenalty');
+      expect(result.llmConfig).not.toHaveProperty('thinkingBudget');
+      expect(result.llmConfig).not.toHaveProperty('candidateCount');
+    });
+
+    it('should substitute minimal thinkingLevel with low for Gemini 4 Hydrogen', () => {
+      const credentials = {
+        [AuthKeys.GOOGLE_API_KEY]: 'test-api-key',
+      };
+
+      const result = getGoogleConfig(credentials, {
+        modelOptions: {
+          model: 'gemini-4-hydrogen',
+          thinkingLevel: ThinkingLevel.minimal,
+        },
+      });
+
+      expect((result.llmConfig as Record<string, unknown>).thinkingConfig).toMatchObject({
+        includeThoughts: true,
+        thinkingLevel: 'LOW',
+      });
+    });
+
     it.each([
+      ['gemini-4-carbon', 'global', 'aiplatform.googleapis.com'],
       ['gemini-4-argon', 'global', 'aiplatform.googleapis.com'],
+      ['gemini-4-hydrogen', 'global', 'aiplatform.googleapis.com'],
       ['gemini-4-argon-cyber-permissive', 'global', 'aiplatform.googleapis.com'],
       ['gemini-3.8-flash', 'us-central1', undefined],
     ])(

@@ -2491,6 +2491,43 @@ describe('takesReasoningEffort', () => {
   });
 });
 
+describe('Bedrock OpenAI-compatible web search', () => {
+  const base = {
+    apiKey: 'test-api-key',
+    streaming: true,
+    modelOptions: { model: 'global.amazon.ergo-1.0' },
+    addParams: { web_search: true },
+  };
+
+  it('requests index/cache retrieval instead of live web access', () => {
+    const result = getOpenAILLMConfig({
+      ...base,
+      baseURL: 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1',
+    });
+
+    expect(result.llmConfig.useResponsesApi).toBe(true);
+    expect(result.tools).toEqual([{ type: 'web_search', external_web_access: false }]);
+  });
+
+  it('opts into live Fetch without forwarding the control key', () => {
+    const result = getOpenAILLMConfig({
+      ...base,
+      baseURL: 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1',
+      addParams: { web_search: true, web_search_external_access: true },
+    });
+
+    expect(result.tools).toEqual([{ type: 'web_search', external_web_access: true }]);
+    expect(result.llmConfig).not.toHaveProperty('web_search_external_access');
+    expect('web_search_external_access' in (result.llmConfig.modelKwargs ?? {})).toBe(false);
+  });
+
+  it('leaves other OpenAI-compatible gateways unchanged', () => {
+    const result = getOpenAILLMConfig({ ...base, baseURL: 'https://api.example.com/v1' });
+
+    expect(result.tools).toEqual([{ type: 'web_search' }]);
+  });
+});
+
 describe('clearSamplingControls', () => {
   it('clears sampling controls a summary would inherit from the options under it', () => {
     const inherited = {
