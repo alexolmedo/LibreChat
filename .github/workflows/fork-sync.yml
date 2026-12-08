@@ -1,0 +1,36 @@
+name: Sync fork with upstream
+
+# The fork's `main` mirrors LibreChat-AI/LibreChat:main; custom work lives on
+# other branches, so syncing main never touches it. GitHub cannot schedule a
+# fork sync itself, so this calls the same merge-upstream API as the
+# "Sync fork" button once a day. A merge conflict fails the job instead of
+# silently leaving the fork behind.
+on:
+  schedule:
+    # 06:17 UTC = 01:17 in Ecuador (UTC-5); off the hour, when GitHub's
+    # scheduler is least congested.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge upstream main into the fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "Before: $(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.sha[0:12]')"
+          gh api --method POST \
+            "repos/${GITHUB_REPOSITORY}/merge-upstream" \
+            --field branch=main \
+            --jq '"\(.message) (merge_type=\(.merge_type), base=\(.base_branch))"'
+          echo "After: $(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.sha[0:12]')"
