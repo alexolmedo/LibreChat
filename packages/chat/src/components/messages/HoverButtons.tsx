@@ -192,16 +192,23 @@ function OptionalMenu({
   forkMenu,
   message,
   conversationId,
+  index,
   isLast,
 }: {
   canFork: boolean;
   forkMenu: ReactNode;
   message: TMessage;
   conversationId?: string;
+  index: number;
   isLast: boolean;
 }) {
   const usage = !message.isCreatedByUser && (
-    <AvailableUsageMenu message={message} conversationId={conversationId} isLast={isLast} />
+    <AvailableUsageMenu
+      message={message}
+      conversationId={conversationId}
+      index={index}
+      isLast={isLast}
+    />
   );
   return canFork ? <ForkAvailable menu={forkMenu} fallback={usage} /> : usage;
 }
@@ -529,6 +536,7 @@ const Toolbar: NamedExoticComponent<ToolbarProps> = memo(function Toolbar({
             forkMenu={menu}
             message={message}
             conversationId={conversation.conversationId ?? undefined}
+            index={index}
             isLast={isLast}
           />
         ))}

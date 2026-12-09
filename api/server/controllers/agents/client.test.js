@@ -13204,3 +13204,34 @@ describe('seedContextMeta', () => {
     expect(client.contextMeta).toBeUndefined();
   });
 });
+
+describe('buildResponseMetadata timing', () => {
+  const makeClient = (req) =>
+    new AgentClient({
+      req,
+      res: {},
+      agent: {
+        id: 'agent-123',
+        endpoint: EModelEndpoint.agents,
+        provider: EModelEndpoint.openAI,
+        model_parameters: { model: 'gpt-4' },
+      },
+      contentParts: [],
+      collectedUsage: [],
+      artifactPromises: [],
+    });
+
+  it('measures the turn from req.turnStartedAt', () => {
+    const startedAt = Date.now() - 2500;
+    const timing = makeClient({
+      user: { id: 'user-123' },
+      turnStartedAt: startedAt,
+    }).buildResponseMetadata()?.timing;
+    expect(timing.durationMs).toBeGreaterThanOrEqual(2500);
+    expect(timing.durationMs).toBeLessThan(10_000);
+  });
+
+  it('omits timing when the request carries no turn start', () => {
+    expect(makeClient({ user: { id: 'user-123' } }).buildResponseMetadata()).toBeUndefined();
+  });
+});

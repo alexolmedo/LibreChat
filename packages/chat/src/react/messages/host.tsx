@@ -215,6 +215,8 @@ export type MessageUsageProps = {
   children?: ReactNode;
   message: TMessage;
   conversationId?: string;
+  /** The row's position, so live timing can read the submission start atom. */
+  index?: number;
   isLast?: boolean;
 };
 
@@ -458,11 +460,13 @@ export function MessageAudioSlot(props: MessageAudioProps): ReactNode {
 export function isSameUsage(prev: MessageUsageProps, next: MessageUsageProps): boolean {
   return (
     prev.children === next.children &&
+    prev.index === next.index &&
     prev.isLast === next.isLast &&
     prev.conversationId === next.conversationId &&
     prev.message.messageId === next.message.messageId &&
     prev.message.conversationId === next.message.conversationId &&
-    prev.message.metadata?.usage === next.message.metadata?.usage
+    prev.message.metadata?.usage === next.message.metadata?.usage &&
+    prev.message.metadata?.timing === next.message.metadata?.timing
   );
 }
 

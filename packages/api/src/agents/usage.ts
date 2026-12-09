@@ -11,6 +11,7 @@ import type {
   TEndpoint,
   TCustomConfig,
   TResponseUsage,
+  TResponseTiming,
   TTokenUsageEvent,
   TContextUsageEvent,
   TTransactionsConfig,
@@ -456,6 +457,23 @@ export function computeUsageCostUSD(
 }
 
 /**
+ * Wall-clock timing for the response being finalized, measured from the turn's
+ * job creation to `now`. `req.turnStartedAt` is set by the chat request
+ * controller and restored on resume; callers without it have no turn start to
+ * measure and receive `null`.
+ */
+export function resolveTurnTiming(
+  startedAt: number | null | undefined,
+  now: number = Date.now(),
+): TResponseTiming | null {
+  if (typeof startedAt !== 'number' || !Number.isFinite(startedAt) || startedAt <= 0) {
+    return null;
+  }
+  const durationMs = Math.floor(now - startedAt);
+  return durationMs > 0 ? { durationMs } : null;
+}
+
+/**
  * Aggregates the per-model-call `on_token_usage` payloads emitted for one
  * response into a single rollup, persisted on `responseMessage.metadata.usage`.
  *
@@ -819,8 +837,16 @@ function parseUsageEvents(value?: string | null): TTokenUsageEvent[] {
  * partial answer text on top (no overlap to cancel).
  */
 export function buildAbortedResponseMetadata(
-  job: { tokenUsage?: string | null; contextUsage?: string | null } | null | undefined,
-): { usage?: TResponseUsage; summaryUsedTokens?: number } | undefined {
+  job:
+    | {
+        tokenUsage?: string | null;
+        contextUsage?: string | null;
+        createdAt?: number;
+        completedAt?: number;
+      }
+    | null
+    | undefined,
+): { usage?: TResponseUsage; summaryUsedTokens?: number; timing?: TResponseTiming } | undefined {
   const events = parseUsageEvents(job?.tokenUsage);
   const usage = aggregateEmittedUsage(events);
 
@@ -837,12 +863,20 @@ export function buildAbortedResponseMetadata(
    *  marker and the client's partial-text addition has no overlap to cancel. */
   const summaryUsedTokens = computeSummaryUsedTokens(snapshot);
 
-  const metadata: { usage?: TResponseUsage; summaryUsedTokens?: number } = {};
+  const metadata: {
+    usage?: TResponseUsage;
+    summaryUsedTokens?: number;
+    timing?: TResponseTiming;
+  } = {};
   if (usage) {
     metadata.usage = usage;
   }
   if (summaryUsedTokens != null) {
     metadata.summaryUsedTokens = summaryUsedTokens;
+  }
+  const timing = resolveTurnTiming(job?.createdAt, job?.completedAt ?? Date.now());
+  if (timing) {
+    metadata.timing = timing;
   }
   return Object.keys(metadata).length > 0 ? metadata : undefined;
 }

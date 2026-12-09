@@ -1,4 +1,4 @@
-import { formatCost, formatTokens, formatBalanceAmount } from '../format';
+import { formatCost, formatRate, formatTokens, formatBalanceAmount } from '../format';
 
 describe('formatTokens', () => {
   it('renders malformed token counts as a bounded zero', () => {
@@ -16,6 +16,16 @@ describe('formatTokens', () => {
     expect(formatTokens(32_000)).toBe(compact.format(32_000));
     expect(formatTokens(32_000)).not.toMatch(/\.0/);
     expect(formatTokens(1_250)).toBe(compact.format(1_250));
+  });
+});
+
+describe('formatRate', () => {
+  it('keeps at most one decimal and bounds malformed values', () => {
+    const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+    expect(formatRate(42.34)).toBe(oneDecimal.format(42.34));
+    expect(formatRate(0)).toBe('0');
+    expect(formatRate(Number.NaN)).toBe('0');
+    expect(formatRate(-1)).toBe('0');
   });
 });
 

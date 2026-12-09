@@ -145,14 +145,21 @@ export type SubscriptionPreflight = (
 ) => Promise<ScheduleMCPOutcome[]>;
 
 /** The grant failure each refusal by the run record reads as to the run host. */
-const RECORD = {
+const RECORD: {
+  blocked: 'dependency_unavailable';
+  duplicate: 'binding_mismatch';
+  capped: 'binding_mismatch';
+  ended: 'binding_mismatch';
+  stopped: 'binding_mismatch';
+  project_unavailable: 'binding_mismatch';
+} = {
   blocked: 'dependency_unavailable',
   duplicate: 'binding_mismatch',
   capped: 'binding_mismatch',
   ended: 'binding_mismatch',
   stopped: 'binding_mismatch',
   project_unavailable: 'binding_mismatch',
-} as const satisfies Record<string, RunGrantFailureReason>;
+} satisfies Record<string, RunGrantFailureReason>;
 
 /**
  * Why a subscription's turn was not run: a refusal by its run record, or the reason the

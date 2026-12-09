@@ -8,6 +8,7 @@ import {
   createUsageCollector,
   computeUsageCostUSD,
   aggregateEmittedUsage,
+  resolveTurnTiming,
   createDetachedSubagentUsageRecorder,
   createSubagentUsageSink,
   aggregateCollectedUsage,
@@ -2729,6 +2730,12 @@ describe('buildAbortedResponseMetadata', () => {
     expect(buildAbortedResponseMetadata({ tokenUsage: 'not json' })).toBeUndefined();
   });
 
+  it('persists the turn duration when the job carries its start', () => {
+    expect(buildAbortedResponseMetadata({ createdAt: 1_000, completedAt: 4_000 })).toEqual({
+      timing: { durationMs: 3_000 },
+    });
+  });
+
   it('rebuilds the usage/cost rollup from the job’s persisted emitted usage', () => {
     const events: TTokenUsageEvent[] = [
       { input_tokens: 100, output_tokens: 20, total_tokens: 120, provider: 'openAI', cost: 0.001 },
@@ -3455,6 +3462,21 @@ describe('recordFallbackTokenUsage', () => {
     await expect(
       recordFallbackTokenUsage({ spendTokens }, { ...estimate, txMetadata }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('resolveTurnTiming', () => {
+  it('measures wall-clock turn duration from the job start', () => {
+    expect(resolveTurnTiming(1_000, 3_500)).toEqual({ durationMs: 2_500 });
+  });
+
+  it('returns null without a usable start or a positive duration', () => {
+    expect(resolveTurnTiming(undefined)).toBeNull();
+    expect(resolveTurnTiming(null)).toBeNull();
+    expect(resolveTurnTiming(Number.NaN)).toBeNull();
+    expect(resolveTurnTiming(0)).toBeNull();
+    expect(resolveTurnTiming(-5, 1_000)).toBeNull();
+    expect(resolveTurnTiming(2_000, 2_000)).toBeNull();
   });
 });
 
