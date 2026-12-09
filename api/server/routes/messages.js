@@ -623,7 +623,7 @@ router.delete('/:conversationId/:messageId', validateMessageReq, (req, res) =>
 router.delete('/:conversationId/:messageId/subtree', validateMessageReq, async (req, res) => {
   try {
     const { conversationId, messageId } = req.params;
-    if (await rejectSubagentThreadWrite(req, res, conversationId)) {
+    if (await rejectConversationWrite(req, res, conversationId)) {
       return;
     }
     const result = await deleteMessageSubtree(
