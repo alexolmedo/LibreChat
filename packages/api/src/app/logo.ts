@@ -2,7 +2,11 @@ import { logger } from '@librechat/data-schemas';
 import { isSafeImageUrl } from 'librechat-data-provider';
 import type { TCustomConfig, TLogoConfig } from 'librechat-data-provider';
 
-const LOGO_ENV = {
+const LOGO_ENV: {
+  url: 'APP_LOGO_URL';
+  darkUrl: 'APP_LOGO_DARK_URL';
+  iconUrl: 'APP_ICON_URL';
+} = {
   url: 'APP_LOGO_URL',
   darkUrl: 'APP_LOGO_DARK_URL',
   iconUrl: 'APP_ICON_URL',
