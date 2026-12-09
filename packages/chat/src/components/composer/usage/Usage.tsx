@@ -8,7 +8,7 @@ import {
   cn,
 } from '@librechat/client';
 import type { BranchUsage, CurrencyConfig } from '../../../core/usage';
-import { formatTokens, formatCost, normalizeTokenCount } from '../../../core/usage';
+import { formatTokens, formatRate, formatCost, normalizeTokenCount } from '../../../core/usage';
 
 export interface UsageProps {
   disclosure?: boolean;
@@ -21,8 +21,12 @@ export interface UsageProps {
   costLabel: string;
   currency?: CurrencyConfig;
   subagentTokens?: number;
+  /** Output tokens per second for this turn, when its duration is known. */
+  tokensPerSecond?: number | null;
   testId: string;
 }
+
+type Row = { label: string; value: number; formatted?: string };
 
 export default function Usage({
   disclosure = true,
@@ -35,12 +39,13 @@ export default function Usage({
   costLabel,
   currency,
   subagentTokens = 0,
+  tokensPerSecond = null,
   testId,
 }: UsageProps): React.JSX.Element {
   const localize = useLocalize();
   const headingId = useId();
   const [expanded, setExpanded] = useState(false);
-  const rows =
+  const rows: Row[] =
     usage == null
       ? []
       : [
@@ -51,6 +56,18 @@ export default function Usage({
         ];
   if (subagentTokens > 0) {
     rows.push({ label: localize('com_ui_context_subagents_all'), value: subagentTokens });
+  }
+  if (
+    usage != null &&
+    tokensPerSecond != null &&
+    Number.isFinite(tokensPerSecond) &&
+    tokensPerSecond > 0
+  ) {
+    rows.push({
+      label: localize('com_ui_tokens_per_second'),
+      value: tokensPerSecond,
+      formatted: formatRate(tokensPerSecond),
+    });
   }
   const costDisplay =
     cost != null && Number.isFinite(cost) ? (
@@ -66,19 +83,19 @@ export default function Usage({
         detailed ? 'space-y-1.5 text-sm' : 'grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs',
       )}
     >
-      {rows.map(({ label, value }, index) => (
+      {rows.map(({ label, value, formatted }, index) => (
         <div
           key={label}
           className={cn(
             'flex flex-wrap items-baseline gap-y-1',
             detailed ? 'justify-between gap-x-3' : 'gap-x-1.5',
-            !detailed && index === 4 && 'col-span-2',
+            !detailed && index >= 4 && 'col-span-2',
             !detailed && index >= 2 && 'text-text-secondary',
           )}
         >
           <dt className="text-text-secondary min-w-0 break-words">{label}</dt>
           <dd className="font-medium whitespace-nowrap">
-            {formatTokens(normalizeTokenCount(value))}
+            {formatted ?? formatTokens(normalizeTokenCount(value))}
           </dd>
         </div>
       ))}

@@ -5329,6 +5329,7 @@
   "com_ui_token_exchange_method": "Token exchange method",
   "com_ui_token_url": "Token URL",
   "com_ui_tokens": "tokens",
+  "com_ui_tokens_per_second": "Tokens/sec",
   "com_ui_tool_background": "Background execution",
   "com_ui_tool_call": "Tool call",
   "com_ui_tool_call_limit_answer": "Answer now",

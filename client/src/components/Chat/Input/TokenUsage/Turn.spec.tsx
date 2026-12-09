@@ -6,7 +6,7 @@ import { interfaceSchema } from 'librechat-data-provider';
 import { clearIndex, upsertEntries } from '@librechat/chat';
 import { Provider, createStore, getDefaultStore } from 'jotai';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { removeUsageAtoms, useUsageHandler } from '@librechat/chat/react';
+import { removeUsageAtoms, submissionStartFamily, useUsageHandler } from '@librechat/chat/react';
 import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { TMessage, TInterfaceConfig } from 'librechat-data-provider';
 import type { MessageUsageProps } from '@librechat/chat/react';
@@ -209,6 +209,36 @@ describe('Message turn usage', () => {
       }
     },
   );
+
+  it('shows tokens per second from persisted turn timing', async () => {
+    renderTurn({
+      message: { ...message, metadata: { usage, timing: { durationMs: 2000 } } },
+    });
+    const card = await openCard();
+    expect(within(card).getAllByText('Tokens/sec').length).toBeGreaterThan(0);
+    expect(within(card).getAllByText('17.5').length).toBeGreaterThan(0);
+  });
+
+  it('shows live tokens per second while the response streams', async () => {
+    const jotaiStore = getDefaultStore();
+    const { result } = renderHook(() => useUsageHandler(), {
+      wrapper: ({ children }) => <Provider store={jotaiStore}>{children}</Provider>,
+    });
+    const liveMessage = { ...message, metadata: undefined };
+    const submission = {
+      conversation: { conversationId: 'turn-card' },
+      userMessage: { messageId: 'user-1', conversationId: 'turn-card' },
+      initialResponse: liveMessage,
+    };
+    act(() => {
+      jotaiStore.set(submissionStartFamily(0), Date.now() - 5000);
+      result.current.bindResponse(submission);
+      result.current.usageHandler({ input_tokens: 15, output_tokens: 35 }, submission);
+    });
+    renderTurn({ message: liveMessage, index: 0 }, jotaiStore);
+    const card = await openCard();
+    expect(within(card).getAllByText('Tokens/sec').length).toBeGreaterThan(0);
+  });
 
   it('mounts no control while the real config request is pending', async () => {
     client.removeQueries(startupConfigKey(false));
