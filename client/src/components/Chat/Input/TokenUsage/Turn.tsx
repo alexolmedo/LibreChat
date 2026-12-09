@@ -1,15 +1,26 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
 import * as Ariakit from '@ariakit/react';
 import { atom, useAtomValue } from 'jotai';
 import { Constants } from 'librechat-data-provider';
-import { activeUsageResponseIdFamily, pendingUsageFamily } from '@librechat/chat/react';
-import { registry, stickyUsage, readPersistedUsage, pendingToBranchUsage } from '@librechat/chat';
+import {
+  activeUsageResponseIdFamily,
+  pendingUsageFamily,
+  submissionStartFamily,
+} from '@librechat/chat/react';
 import {
   Flyout,
   ContextUsage as Usage,
   ContextUsagePopover as UsagePopover,
 } from '@librechat/chat/components';
+import {
+  readPersistedTiming,
+  readPersistedUsage,
+  pendingToBranchUsage,
+  tokensPerSecond,
+  stickyUsage,
+  registry,
+} from '@librechat/chat';
 import type { MessageUsageProps } from '@librechat/chat/react';
 import type { CurrencyConfig } from '~/utils';
 import { useGetStartupConfig } from '~/data-provider';
@@ -19,6 +30,7 @@ import { useLocalize } from '~/hooks';
 function TurnDetails({
   message,
   conversationId,
+  index,
   showCost,
   currency,
 }: MessageUsageProps & { conversationId: string; showCost: boolean; currency?: CurrencyConfig }) {
@@ -26,6 +38,17 @@ function TurnDetails({
   const activeResponseId = useAtomValue(activeUsageResponseIdFamily(conversationId));
   const pending = useAtomValue(pendingUsageFamily(conversationId));
   const inProgress = activeResponseId === message.messageId;
+  const start = useAtomValue(submissionStartFamily(index ?? -1));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!inProgress || start == null) {
+      return;
+    }
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [inProgress, start]);
+
   let usage =
     readPersistedUsage(message) ??
     registry.get(conversationId)?.get(message.messageId)?.usage ??
@@ -33,6 +56,13 @@ function TurnDetails({
   if (inProgress) {
     usage = pending.eventCount > 0 ? pendingToBranchUsage(pending) : undefined;
   }
+  let durationMs: number | null;
+  if (inProgress) {
+    durationMs = start != null ? Math.max(0, now - start) : null;
+  } else {
+    durationMs = readPersistedTiming(message);
+  }
+  const tps = usage != null ? tokensPerSecond(usage.output, durationMs) : null;
 
   return (
     <Usage
@@ -45,12 +75,19 @@ function TurnDetails({
       cost={showCost && usage?.costKnown ? usage.cost : undefined}
       costLabel={localize('com_ui_context_cost')}
       currency={currency}
+      tokensPerSecond={tps}
       testId="message-turn-usage"
     />
   );
 }
 
-export default function Turn({ message, conversationId, isLast, children }: MessageUsageProps) {
+export default function Turn({
+  message,
+  conversationId,
+  index,
+  isLast,
+  children,
+}: MessageUsageProps) {
   const localize = useLocalize();
   const menu = Ariakit.useMenuContext();
   const { data: config } = useGetStartupConfig();
@@ -88,6 +125,7 @@ export default function Turn({ message, conversationId, isLast, children }: Mess
     <TurnDetails
       message={message}
       conversationId={conversationKey}
+      index={index}
       showCost={config.interface?.contextCost === true}
       currency={config.interface?.currency}
     />

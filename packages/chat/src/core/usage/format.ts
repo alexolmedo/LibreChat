@@ -3,6 +3,7 @@ import type { BalanceDisplay } from 'librechat-data-provider';
 import { normalizeTokenCount } from './types';
 
 let tokenFormatter: Intl.NumberFormat | undefined;
+let rateFormatter: Intl.NumberFormat | undefined;
 
 /** A token count in compact notation for the active locale (1.2K, 32K), without a trailing `.0`. */
 export function formatTokens(count: number): string {
@@ -12,6 +13,12 @@ export function formatTokens(count: number): string {
   });
   const formatted = tokenFormatter.format(normalizeTokenCount(count));
   return formatted.replace(/\.0(?=[A-Za-z]|$)/, '');
+}
+
+/** A per-second rate for the active locale, with at most one decimal (e.g. 42.3). */
+export function formatRate(value: number): string {
+  rateFormatter ??= new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+  return rateFormatter.format(Number.isFinite(value) && value > 0 ? value : 0);
 }
 
 /** Display currency for the context cost. `rate` is a static USD to local

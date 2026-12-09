@@ -307,6 +307,7 @@ describe('HoverButtons', () => {
     expect(renderMessageUsage).toHaveBeenCalledWith({
       message: answer,
       conversationId: 'convo-1',
+      index: 0,
       isLast: true,
     });
     expect(screen.getByText('Usage details')).toBeInTheDocument();
