@@ -326,6 +326,15 @@ export type TResponseUsage = {
   cost?: number;
 };
 
+/**
+ * Wall-clock timing of the turn that produced a response, persisted on
+ * `responseMessage.metadata.timing` so token-per-second survives reloads.
+ */
+export type TResponseTiming = {
+  /** Milliseconds from the turn's job creation to the response's finalize. */
+  durationMs: number;
+};
+
 /** Provider-reported usage for a single completed model call. */
 export type TTokenUsageEvent = {
   input_tokens?: number;

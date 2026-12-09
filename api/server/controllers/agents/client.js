@@ -41,6 +41,7 @@ const {
   sendEvent,
   computeUsageCostUSD,
   aggregateEmittedUsage,
+  resolveTurnTiming,
   resolveAgentTokenConfig,
   buildPersistedContextUsage,
   resolveRetainedToolTokens,
@@ -3599,6 +3600,7 @@ class AgentClient extends BaseClient {
    *   thoughtSignatures?: import('@librechat/api').GoogleThoughtSignatures,
    *   contextUsage?: import('librechat-data-provider').TContextUsageEvent,
    *   usage?: import('librechat-data-provider').TResponseUsage,
+   *   timing?: import('librechat-data-provider').TResponseTiming,
    * } | undefined}
    */
   buildResponseMetadata() {
@@ -3606,6 +3608,7 @@ class AgentClient extends BaseClient {
      *   thoughtSignatures?: import('@librechat/api').GoogleThoughtSignatures,
      *   contextUsage?: import('librechat-data-provider').TContextUsageEvent,
      *   usage?: import('librechat-data-provider').TResponseUsage,
+     *   timing?: import('librechat-data-provider').TResponseTiming,
      * }} */
     const metadata = {};
     const signatures = this.collectedThoughtSignatures;
@@ -3672,6 +3675,10 @@ class AgentClient extends BaseClient {
     const usage = aggregateEmittedUsage(usageEvents);
     if (usage) {
       metadata.usage = usage;
+    }
+    const timing = resolveTurnTiming(this.options.req?.turnStartedAt);
+    if (timing) {
+      metadata.timing = timing;
     }
     return Object.keys(metadata).length > 0 ? metadata : undefined;
   }

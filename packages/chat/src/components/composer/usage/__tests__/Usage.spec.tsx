@@ -94,6 +94,18 @@ describe('Token usage summary', () => {
     expect(screen.getByTestId('usage-cost')).toHaveTextContent('€78.90');
   });
 
+  it('shows output tokens per second when the turn duration is known', () => {
+    renderUsage({ tokensPerSecond: 17.5 });
+    const section = screen.getByRole('region', { name: 'Current turn (so far)' });
+    expect(within(section).getAllByText('Tokens/sec').length).toBeGreaterThan(0);
+    expect(within(section).getAllByText('17.5').length).toBeGreaterThan(0);
+  });
+
+  it('omits the rate when the duration is unavailable', () => {
+    renderUsage();
+    expect(screen.queryByText('Tokens/sec')).not.toBeInTheDocument();
+  });
+
   it('omits unknown and non-finite costs', () => {
     const { rerender } = renderUsage({ cost: undefined });
     expect(screen.queryByTestId('usage-cost')).not.toBeInTheDocument();
