@@ -6,7 +6,7 @@ services:
     #   target: api-build
     # Uncomment to return to the upstream CI image; Dockerfile.local pins this same digest.
     # image: registry.librechat.ai/librechat-ai/librechat-dev-api:latest
-    image: librechat-local-api:tool-exclusions
+    image: librechat-local-api:latest
     container_name: LibreChat-API
     ports:
       - 127.0.0.1:3080:3080

@@ -93,5 +93,5 @@ function rebuildLocalApiImage(image) {
 module.exports = { isLocalImage, rebuildLocalApiImage, resolveDockerCommand };
 
 if (require.main === module) {
-  rebuildLocalApiImage(process.argv[2] || 'librechat-local-api:tool-exclusions');
+  rebuildLocalApiImage(process.argv[2] || 'librechat-local-api:latest');
 }
