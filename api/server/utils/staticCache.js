@@ -23,7 +23,15 @@ function staticCache(staticPath, options = {}) {
 
   const setHeaders = (res, filePath) => {
     if (res.locals?.privateImageCache) {
-      res.setHeader('Cache-Control', 'private, no-store');
+      /** Authenticated images: `private` keeps them out of shared caches, and
+       *  `Vary: Cookie` keeps one session's entry from serving another. A
+       *  positive max-age opts into browser caching; 0 keeps the previous
+       *  no-store behavior. */
+      const privateMaxAge = Number(process.env.PRIVATE_IMAGE_CACHE_MAX_AGE || 0);
+      res.setHeader(
+        'Cache-Control',
+        privateMaxAge > 0 ? `private, max-age=${privateMaxAge}` : 'private, no-store',
+      );
       res.setHeader('Vary', 'Cookie');
       return;
     }
