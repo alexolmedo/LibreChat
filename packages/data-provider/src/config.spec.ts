@@ -87,6 +87,37 @@ describe('local configuration cache limits', () => {
   });
 });
 
+describe('server readiness checks', () => {
+  it('defaults Redis on and OIDC off', () => {
+    expect(configSchema.parse({ version: '1.3.18' }).server.readiness.checks).toEqual({
+      redis: true,
+      oidc: false,
+    });
+  });
+
+  it('allows individual readiness checks to be configured', () => {
+    expect(
+      configSchema.parse({
+        version: '1.3.18',
+        server: { readiness: { checks: { redis: false, oidc: true } } },
+      }).server.readiness.checks,
+    ).toEqual({ redis: false, oidc: true });
+  });
+
+  it('defaults omitted checks and rejects unknown checks', () => {
+    expect(
+      configSchema.parse({ version: '1.3.18', server: { readiness: { checks: { oidc: true } } } })
+        .server.readiness.checks,
+    ).toEqual({ redis: true, oidc: true });
+    expect(
+      configSchema.safeParse({
+        version: '1.3.18',
+        server: { readiness: { checks: { database: true } } },
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe('independent browser replay opt-in', () => {
   it('preserves absent configuration for existing environment-based RUM deployments', () => {
     expect(configSchema.parse({ version: '1.3.17' }).telemetry).toBeUndefined();
@@ -4184,6 +4215,22 @@ describe('channel storage work limit', () => {
   });
 });
 
+describe('channel link listing configuration', () => {
+  it('defaults page and summary bounds when links is absent', () => {
+    expect(agentsEndpointSchema.parse({ channels: {} }).channels?.links).toEqual({
+      pageSize: 20,
+      summaryScanLimit: 200,
+      snapshotLimit: 10_000,
+    });
+  });
+  it.each([{ pageSize: 51 }, { summaryScanLimit: 0 }, { extra: true }])(
+    'rejects invalid link bounds %p',
+    (links) => {
+      expect(agentsEndpointSchema.safeParse({ channels: { links } }).success).toBe(false);
+    },
+  );
+});
+
 describe('channel erasure configuration', () => {
   it('defaults cleanup batches and exposes a deployment override', () => {
     expect(agentsEndpointSchema.parse({ channels: {} }).channels?.erasureBatchSize).toBe(250);
@@ -4588,4 +4635,9 @@ describe('speech.stt.openai language and extraParams schema', () => {
       expect(result.data.speech?.stt?.azureOpenAI).not.toHaveProperty('extraParams');
     }
   });
+});
+
+it('requires an explicit opt-in for session sends', () => {
+  expect(agentsEndpointSchema.parse({}).sessionSend).toBe(false);
+  expect(agentsEndpointSchema.parse({ sessionSend: true }).sessionSend).toBe(true);
 });

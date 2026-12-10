@@ -38,11 +38,12 @@ const {
   excludeRumBodyParser,
   GenerationJobManager,
   createFixedDrainRecorder,
+  createConversationClaims,
+  conversationClaimsEnabled,
   QUERY_DEVTOOLS_HEADER,
   createStreamServices,
   createCompactionRetirement,
   agentStartupIngressMiddleware,
-  agentStartupTelemetryMiddleware,
   initializeFileStorage,
   initializeDeploymentSkills,
   initializeDeploymentPlugins,
@@ -70,6 +71,7 @@ const {
   registerBackgroundTaskShutdown,
   configureServerTimeouts,
   createReadinessHandler,
+  createServerReadinessSettings,
   createChatReadinessGate,
   isShutdownInProgress,
   keyvRedisClient,
@@ -187,6 +189,15 @@ const configureGenerationStreams = () => {
   GenerationJobManager.configure({
     ...streamServices,
     generationFence: createGenerationFenceStorage(mongoose),
+    conversationClaims: {
+      enabled: () => getAppConfig({ baseOnly: true }).then(conversationClaimsEnabled),
+      acquire: createConversationClaims({
+        acquireResourceLock: agentEventMethods.acquireResourceLock,
+        renewResourceLock: agentEventMethods.renewResourceLock,
+        releaseResourceLock: agentEventMethods.releaseResourceLock,
+        ...agentEventMethods.fixedScheduleWrites,
+      }),
+    },
     retireCompaction: createCompactionRetirement(agentEventMethods),
     recordFixedDrain: createFixedDrainRecorder(agentEventMethods.recordFixedScheduleDrain, {
       getJob: (streamId) => streamServices.jobStore.getJob(streamId),
@@ -298,6 +309,18 @@ const startServer = async () => {
   await initializeFavorites(await loadCustomConfig(false, { storageSelection: true }));
   registerShutdownTask('favorites persistence', closeFavorites, { priority: -100 });
   const appConfig = await getAppConfig({ baseOnly: true });
+  const { checks: readinessChecks, openIdReadiness } = createServerReadinessSettings(
+    appConfig?.config,
+    {
+      socialLoginEnabled: isEnabled(ALLOW_SOCIAL_LOGIN),
+      clientId: process.env.OPENID_CLIENT_ID,
+      clientSecret: process.env.OPENID_CLIENT_SECRET,
+      issuer: process.env.OPENID_ISSUER,
+      scope: process.env.OPENID_SCOPE,
+      sessionSecret: process.env.OPENID_SESSION_SECRET,
+      usePkce: isEnabled(process.env.OPENID_USE_PKCE),
+    },
+  );
   registerShutdownTask(
     'Meili retention',
     startMeiliRetention(appConfig?.config?.meiliRetention, {
@@ -458,7 +481,11 @@ const startServer = async () => {
         ioredis: ioredisClient,
         keyv: keyvRedisClient,
       },
-      isShutdownInProgress,
+      {
+        checks: readinessChecks,
+        isOpenIdReady: openIdReadiness.isReady,
+        isDraining: isShutdownInProgress,
+      },
     ),
   );
 
@@ -505,7 +532,6 @@ const startServer = async () => {
   if (telemetry.enabled) {
     app.use(telemetry.telemetryMiddleware);
   }
-  app.use('/api/agents/chat', agentStartupTelemetryMiddleware);
 
   if (!ALLOW_SOCIAL_LOGIN) {
     console.warn('Social logins are disabled. Set ALLOW_SOCIAL_LOGIN=true to enable them.');
@@ -522,7 +548,7 @@ const startServer = async () => {
   }
 
   if (isEnabled(ALLOW_SOCIAL_LOGIN)) {
-    await configureSocialLogins(app, appConfig);
+    await configureSocialLogins(app, appConfig, openIdReadiness);
   }
 
   /* Per-request capability cache — must be registered before any route that calls hasCapability */

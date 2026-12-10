@@ -6,6 +6,8 @@ import {
   AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V2,
   AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V3,
   AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V4,
+  AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_RUN_BUDGET_V1,
+  AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_MESSAGE_V1,
   logger,
   runAsSystem,
 } from '@librechat/data-schemas';
@@ -29,6 +31,7 @@ import type { AgentTriggerDeliveryFailure } from './triggers/engine';
 import { getAgentTriggerIdempotencyKey, parseAgentTriggerEnvelope } from './triggers/envelope';
 import { createIdleRecoveryLoop, resolveIdleCeilingMs } from './recovery';
 import { createAgentTriggerEnvelope } from './triggers/envelope';
+import { withDetachedTelemetry } from '~/protection/detached';
 import { AgentTriggerExecutionError } from './triggers/host';
 import { toEphemeralRequest } from './ephemeral';
 import { getSafeErrorMetadata } from '~/utils';
@@ -718,6 +721,25 @@ function createAgentQueuedTurnResolver({
       );
     }
     const parentMessage = latestAssistantDescendant(messages, claim.parentMessageId);
+    if (
+      claim.sessionTarget &&
+      (String(conversation._id) !== claim.sessionTarget.document ||
+        (conversation.messageHistoryRevision ?? null) !== claim.sessionTarget.revision ||
+        conversation.lastResponseMessageId !== claim.parentMessageId ||
+        parentMessage?.messageId !== claim.parentMessageId ||
+        (generation != null &&
+          generation.createdAt !== claim.expectedPredecessorCreatedAt &&
+          generation.metadata?.idempotencyClientRequestId !== context.idempotencyKey))
+    ) {
+      await deadClaim(
+        methods,
+        envelope,
+        claim,
+        'SESSION_TARGET_CHANGED',
+        'The approved conversation changed before execution.',
+      );
+      return { status: 'settled' };
+    }
     if (parentMessage == null) {
       await deadClaim(
         methods,
@@ -829,6 +851,8 @@ function createAgentQueuedTurnResolver({
       ...(claim.codeApprovalMode != null && { codeApprovalMode: claim.codeApprovalMode }),
       ...(claim.reasoningOverride != null && { reasoningOverride: claim.reasoningOverride }),
       ...(claim.ephemeralRun != null && { ephemeral: toEphemeralRequest(claim.ephemeralRun) }),
+      ...(claim.sessionTarget && { sessionRecipient: true as const }),
+      ...(claim.sessionTarget?.ceiling != null && { sessionCeiling: claim.sessionTarget.ceiling }),
       admissionSource: {
         source: AGENT_QUEUED_TURN_SOURCE,
         sourceId: claim.queuedTurnId,
@@ -891,11 +915,26 @@ function createAgentQueuedTurnResolver({
  * row's reserved delivery nor claim it.
  */
 function deliveryVersion(
-  turn: Pick<AgentQueuedTurnRecord, 'codeApprovalMode' | 'steerSource' | 'ephemeralRun'>,
+  turn: Pick<
+    AgentQueuedTurnRecord,
+    'codeApprovalMode' | 'steerSource' | 'ephemeralRun' | 'sessionTarget'
+  >,
 ): {
   capability: string;
   eventId: (queuedTurnId: string) => string;
 } {
+  if (turn.sessionTarget?.ceiling != null) {
+    return {
+      capability: AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_RUN_BUDGET_V1,
+      eventId: (id) => `${id}:session-budget`,
+    };
+  }
+  if (turn.sessionTarget != null) {
+    return {
+      capability: AGENT_TRIGGER_WORKER_CAPABILITY_SESSION_MESSAGE_V1,
+      eventId: (id) => `${id}:session`,
+    };
+  }
   if (turn.ephemeralRun != null) {
     return {
       capability: AGENT_TRIGGER_WORKER_CAPABILITY_QUEUED_TURN_V4,
@@ -934,6 +973,7 @@ function deliveryEnvelope(
     | 'codeApprovalMode'
     | 'steerSource'
     | 'ephemeralRun'
+    | 'sessionTarget'
   >,
 ) {
   const occurredAt = turn.createdAt.getTime();
@@ -1037,7 +1077,7 @@ function createAgentQueuedTurnScheduler({
     }
   };
 
-  const recoverPass = (): Promise<{ repaired: number; idle: boolean }> => {
+  const recoverPass = withDetachedTelemetry((): Promise<{ repaired: number; idle: boolean }> => {
     if (recovery != null) {
       return recovery;
     }
@@ -1228,7 +1268,7 @@ function createAgentQueuedTurnScheduler({
       },
     );
     return task;
-  };
+  }, 'queue');
   const recover = async (): Promise<number> => (await recoverPass()).repaired;
 
   return {
@@ -1256,8 +1296,9 @@ function createAgentQueuedTurnScheduler({
           intervalMs: recoveryIntervalMs,
           maxIdleIntervalMs,
           scan: async () => (await recoverPass()).idle,
-          onError: (error) =>
-            logger.warn('[agentQueuedTurns] Delivery recovery pass failed', error),
+          onError: withDetachedTelemetry((error: unknown) => {
+            logger.warn('[agentQueuedTurns] Delivery recovery pass failed', error);
+          }, 'queue'),
         });
         await runAsSystem(() => methods.ensureAgentQueuedTurnIndexes());
         if (!stopped) {
