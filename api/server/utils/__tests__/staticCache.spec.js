@@ -79,6 +79,7 @@ describe('staticCache', () => {
     delete process.env.STATIC_CACHE_S_MAX_AGE;
     delete process.env.STATIC_CACHE_MAX_AGE;
     delete process.env.ENABLE_STATIC_ASSET_BROTLI;
+    delete process.env.PRIVATE_IMAGE_CACHE_MAX_AGE;
   });
   describe('cache headers in production', () => {
     beforeEach(() => {
@@ -143,6 +144,20 @@ describe('staticCache', () => {
       const response = await request(app).get('/test.js').expect(200);
 
       expect(response.headers['cache-control']).toBe('private, no-store');
+      expect(response.headers.vary).toBe('Cookie');
+    });
+
+    it('should allow private browser caching when PRIVATE_IMAGE_CACHE_MAX_AGE is set', async () => {
+      process.env.PRIVATE_IMAGE_CACHE_MAX_AGE = '86400';
+      app.use((_req, res, next) => {
+        res.locals.privateImageCache = true;
+        next();
+      });
+      app.use(staticCache(testDir));
+
+      const response = await request(app).get('/test.js').expect(200);
+
+      expect(response.headers['cache-control']).toBe('private, max-age=86400');
       expect(response.headers.vary).toBe('Cookie');
     });
   });
