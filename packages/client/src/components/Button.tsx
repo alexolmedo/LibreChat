@@ -27,6 +27,7 @@ type ButtonVariantOptions =
         | 'message-action'
         | 'message-hover'
         | 'message-hover-reveal'
+        | 'message-hover-destructive'
         | 'popover-option'
         | 'inline-link'
         | 'carousel-nav'
@@ -166,6 +167,8 @@ const buttonVariantRecipe = cva(
         'message-hover': messageHoverClasses,
         /** A message toolbar action that fades in with its row; see `revealOnRowHoverClasses`. */
         'message-hover-reveal': `${messageHoverClasses} ${revealOnRowHoverClasses}`,
+        /** A message toolbar action that removes content, so its hover ink turns destructive. */
+        'message-hover-destructive': `${messageHoverClasses} hover:text-text-destructive`,
         /** An entry in a small action popover, such as a rating's reasons: it rests in the
          *  secondary ink, and the chosen entry, marked with `aria-pressed`, keeps the hover fill
          *  in the primary ink at semibold weight. */
@@ -458,7 +461,7 @@ const buttonVariantRecipe = cva(
       /* These carry their own box, which the default size's height and padding would otherwise win. */
       { variant: 'message-action', size: 'default', class: 'size-auto p-1.5' },
       {
-        variant: ['message-hover', 'message-hover-reveal'],
+        variant: ['message-hover', 'message-hover-reveal', 'message-hover-destructive'],
         size: 'default',
         class: 'size-auto p-1.5',
       },

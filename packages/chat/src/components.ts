@@ -169,7 +169,6 @@ export {
   resolveHeaderHoverLabel,
 } from './components/messages/HeaderLabel';
 export {
-  hoverButtonClasses,
   hoverButtonWrapperClasses,
   messageFooterClasses,
   revealOnRowHoverClasses,

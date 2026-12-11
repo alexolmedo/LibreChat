@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Button, TooltipAnchor } from '@librechat/client';
-import { hoverButtonClasses, hoverButtonWrapperClasses } from '@librechat/chat/components';
+import { hoverButtonWrapperClasses } from '@librechat/chat/components';
 
 export type HoverButtonProps = {
   id?: string;
@@ -9,9 +9,10 @@ export type HoverButtonProps = {
   icon: React.ReactNode;
   isActive?: boolean;
   isLast?: boolean;
-  className?: string;
   dataTestId?: string;
   disabled?: boolean;
+  /** The action removes content, so the primitive turns its hover ink destructive. */
+  destructive?: boolean;
 };
 
 const HoverButton = memo(
@@ -22,24 +23,21 @@ const HoverButton = memo(
     icon,
     isActive = false,
     isLast = false,
-    className = '',
     dataTestId,
     disabled = false,
+    destructive = false,
   }: HoverButtonProps) => {
-    const buttonStyle = hoverButtonClasses({ isActive, isLast, className, wrapperReveals: true });
-
     return (
       <span className={hoverButtonWrapperClasses({ isLast })}>
         <TooltipAnchor
           description={title}
           render={
             <Button
-              variant="ghost"
-              size="icon"
+              variant={destructive ? 'message-hover-destructive' : 'message-hover'}
               id={id}
               data-testid={dataTestId}
+              data-hover-active={isActive || undefined}
               aria-label={title}
-              className={buttonStyle}
               onClick={onClick}
               disabled={disabled}
             >

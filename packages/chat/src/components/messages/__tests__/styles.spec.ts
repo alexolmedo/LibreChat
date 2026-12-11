@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { cn, buttonVariants } from '@librechat/client';
-import { hoverButtonClasses, hoverButtonWrapperClasses, revealOnRowHoverClasses } from '../styles';
+import { hoverButtonWrapperClasses, revealOnRowHoverClasses } from '../styles';
 
 const tokens = readFileSync(require.resolve('@librechat/client/theme.css'), 'utf8');
 
@@ -114,11 +114,10 @@ describe('message hover buttons', () => {
     expect(last).toContain('hover-button');
   });
 
-  /* Wrapper and button opacities multiply, so only one of them may fade. */
-  it('leaves the fade to a wrapper when one owns it', () => {
-    const classes = hoverButtonClasses({ wrapperReveals: true });
-    expect(classes).not.toContain(FADE);
-    expect(classes).not.toContain('group-has-[.hover-button-active]:opacity-100');
+  it("turns a destructive action's hover ink destructive", () => {
+    const destructive = cn(buttonVariants({ variant: 'message-hover-destructive' }));
+    expect(destructive).toContain('hover:text-text-destructive');
+    expect(destructive).not.toContain('hover:text-text-primary');
   });
 });
 
@@ -136,6 +135,6 @@ describe('hoverButtonWrapperClasses', () => {
   });
 
   it('stays open while a toolbar action owns a surface', () => {
-    expect(hoverButtonWrapperClasses()).toContain('group-has-[.hover-button-active]:opacity-100');
+    expect(hoverButtonWrapperClasses()).toContain('grouped-hover-active:opacity-100');
   });
 });

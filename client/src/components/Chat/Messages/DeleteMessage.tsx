@@ -57,7 +57,7 @@ function DeleteMessage({
         icon={<Trash2 size={19} aria-hidden="true" />}
         isActive={open}
         isLast={isLast}
-        className="hover:text-text-destructive"
+        destructive
         dataTestId={isLast ? 'delete-message-button' : undefined}
         disabled={triggerDisabled}
       />

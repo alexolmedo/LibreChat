@@ -127,11 +127,6 @@
       "count": 5
     }
   },
-  "client/src/components/Chat/Messages/HoverButton.tsx": {
-    "shadcn/require-static-classes": {
-      "count": 1
-    }
-  },
   "client/src/components/Chat/ProjectLandingChip.tsx": {
     "shadcn/no-restyle": {
       "count": 14
