@@ -19,7 +19,15 @@ const mongoose = require('mongoose');
 const passport = require('passport');
 const compression = require('compression');
 const cookieParser = require('cookie-parser');
-const { logger, runAsSystem, createRoleChangeSource } = require('@librechat/data-schemas');
+const {
+  logger,
+  runAsSystem,
+  createRoleChangeSource,
+  createSearchSourceStorage,
+  createSearchOwnerReader,
+  createSearchTitleReader,
+  createPostgresDatabase,
+} = require('@librechat/data-schemas');
 const { CacheKeys } = require('librechat-data-provider');
 const getLogStores = require('~/cache/getLogStores');
 const mongoSanitize = require('express-mongo-sanitize');
@@ -46,6 +54,7 @@ const {
   readBundledThemeBoot,
   createDeploymentThemeShell,
   preAuthTenantMiddleware,
+  mountImages,
   requestContextMiddleware,
   configureServerTimeouts,
   setupGracefulShutdown,
@@ -64,6 +73,7 @@ const {
   createCompactionRetirement,
   startCodeEnvironmentLifecycleReconciler,
   startMeiliRetention,
+  mountProtectedSearch,
   waitForKeyvRedisClient,
   createCodeApiUploadRegistry,
   createSdkFileHost,
@@ -76,6 +86,7 @@ const {
   keyvRedisClient,
   ioredisClient,
   createProductTrackingMiddleware,
+  protectSearchTelemetry,
   getAgentCheckpointer,
   parseTrustedProxyHops,
 } = require('@librechat/api');
@@ -550,6 +561,19 @@ if (cluster.isMaster) {
       },
       { checks: readinessChecks, isOpenIdReady: openIdReadiness.isReady },
     );
+    await mountProtectedSearch(
+      app,
+      appConfig,
+      {
+        storage: createSearchSourceStorage(mongoose),
+        readOwner: createSearchOwnerReader(mongoose),
+        readTitles: createSearchTitleReader(mongoose),
+        readConfig: getAppConfig,
+        warn: () => logger.warn('[search] Protected search unavailable or rebuild failed'),
+      },
+      createPostgresDatabase,
+      process.env.PROTECTED_SEARCH_POSTGRES_URL,
+    );
     registerShutdownTask(
       'Meili retention',
       startMeiliRetention(appConfig?.config?.meiliRetention, {
@@ -688,6 +712,7 @@ if (cluster.isMaster) {
     app.use('/api', readiness.gate);
 
     /** Middleware */
+    app.use(protectSearchTelemetry);
     app.use(createProductTrackingMiddleware(appConfig.config?.telemetry));
     app.use(requestContextMiddleware);
     app.use(noIndex);
@@ -771,8 +796,9 @@ if (cluster.isMaster) {
     app.use('/api/models', routes.models);
     app.use('/api/config', preAuthTenantMiddleware, optionalJwtAuth, routes.config);
     app.use('/api/files', await routes.files.initialize());
-    app.use(
-      '/images/',
+    mountImages(
+      app,
+      optionalJwtAuth,
       createValidateImageRequest({
         secureImageLinks: appConfig.secureImageLinks,
       }),

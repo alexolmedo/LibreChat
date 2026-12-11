@@ -84,8 +84,11 @@ export * from './middleware';
 export * from './security';
 /* Content protection */
 export * from './protection';
+export { protectSearchTelemetry } from './protection/telemetry';
 /* Protected search */
 export * from './search/live';
+export { mountProtectedSearch } from './search/mount';
+export { sendMessageSearch, createSearchAvailability } from './search/route';
 export type { SearchCandidate, SearchOwner } from './search/projection';
 export type { SearchKey } from './search/replacement';
 export type { SearchPolicy } from './search/evidence';

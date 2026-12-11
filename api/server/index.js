@@ -16,6 +16,10 @@ const {
   logger,
   runAsSystem,
   createRoleChangeSource,
+  createSearchSourceStorage,
+  createSearchOwnerReader,
+  createSearchTitleReader,
+  createPostgresDatabase,
   createGenerationFenceStorage,
 } = require('@librechat/data-schemas');
 const { CacheKeys } = require('librechat-data-provider');
@@ -26,6 +30,7 @@ const {
   apiNotFound,
   createMetrics,
   createProductTrackingMiddleware,
+  protectSearchTelemetry,
   applyCspNonce,
   createCspPolicy,
   shellCacheHeaders,
@@ -62,6 +67,7 @@ const {
   readBundledThemeBoot,
   createDeploymentThemeShell,
   preAuthTenantMiddleware,
+  mountImages,
   requestContextMiddleware,
   registerShutdownTask,
   startRoleCacheInvalidation,
@@ -86,6 +92,7 @@ const {
   createScheduleWriteGate,
   startCodeEnvironmentLifecycleReconciler,
   startMeiliRetention,
+  mountProtectedSearch,
   waitForKeyvRedisClient,
   warnOnUnreachableDeliveryPaths,
   createCodeApiUploadRegistry,
@@ -321,6 +328,19 @@ const startServer = async () => {
       usePkce: isEnabled(process.env.OPENID_USE_PKCE),
     },
   );
+  await mountProtectedSearch(
+    app,
+    appConfig,
+    {
+      storage: createSearchSourceStorage(mongoose),
+      readOwner: createSearchOwnerReader(mongoose),
+      readTitles: createSearchTitleReader(mongoose),
+      readConfig: getAppConfig,
+      warn: () => logger.warn('[search] Protected search unavailable or rebuild failed'),
+    },
+    createPostgresDatabase,
+    process.env.PROTECTED_SEARCH_POSTGRES_URL,
+  );
   registerShutdownTask(
     'Meili retention',
     startMeiliRetention(appConfig?.config?.meiliRetention, {
@@ -490,6 +510,7 @@ const startServer = async () => {
   );
 
   /* Middleware */
+  app.use(protectSearchTelemetry);
   app.use(createProductTrackingMiddleware(appConfig.config?.telemetry));
   app.use(requestContextMiddleware);
   app.use('/api/agents/chat', agentStartupIngressMiddleware);
@@ -592,8 +613,9 @@ const startServer = async () => {
   app.use('/api/models', routes.models);
   app.use('/api/config', preAuthTenantMiddleware, optionalJwtAuth, routes.config);
   app.use('/api/files', await routes.files.initialize());
-  app.use(
-    '/images/',
+  mountImages(
+    app,
+    optionalJwtAuth,
     createValidateImageRequest({
       secureImageLinks: appConfig.secureImageLinks,
     }),
