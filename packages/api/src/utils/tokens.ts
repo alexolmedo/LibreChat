@@ -279,6 +279,8 @@ const moonshotModels = {
   'kimi-k2.6': 262144,
   'kimi-k2.7': 262144,
   'kimi-k3': 1048576,
+  'kimi-k3.1-pro': 1048576,
+  'kimi-k3.1-pro-highspeed': 1048576,
   // Bedrock moonshot models
   'moonshot.kimi-k2-0711': 131072,
   'moonshot.kimi': 262144,
@@ -418,6 +420,8 @@ const amazonModels = {
   'nova-premier': 995000, // -5000 from max
   'nova-2-lite': 995000, // -5000 from max
   'nova-2-pro': 995000, // -5000 from max
+  // Amazon Ergo models: 1M context; the key matches `global.` and `us.` profiles.
+  'ergo-1.0': 1000000,
 };
 
 /** Bedrock can reject near-limit GPT prompts before its published window is reached. */
@@ -551,6 +555,11 @@ const aggregateModels = {
   'gpt-oss-20b': 131000,
   'gpt-oss:120b': 131000,
   'gpt-oss-120b': 131000,
+  // Abliteration
+  'abliterated-model': 262144,
+  'abliterated-model-large': 1000000,
+  'abliterated-model-large-v2': 1000000,
+  'abliterated-model-large-flash': 1048576,
   ...qwenModels,
   ...xAIModels,
   ...googleModels,

@@ -131,6 +131,35 @@ describe('initializeBedrock', () => {
       expect(result.llmConfig).toHaveProperty('maxTokens', 4096);
     });
 
+    it('should default Ergo to an 8192 output budget across inference profiles', async () => {
+      for (const model of ['amazon.ergo-1.0', 'us.amazon.ergo-1.0', 'global.amazon.ergo-1.0']) {
+        const result = await initializeBedrock(createMockParams({ model_parameters: { model } }));
+
+        expect(result.llmConfig).toHaveProperty('maxTokens', 8192);
+        expect(result.llmConfig).toHaveProperty('maxOutputTokens', 8192);
+      }
+    });
+
+    it('should keep an explicit output budget for Ergo', async () => {
+      const result = await initializeBedrock(
+        createMockParams({
+          model_parameters: { model: 'global.amazon.ergo-1.0', maxTokens: 16384 },
+        }),
+      );
+
+      expect(result.llmConfig).toHaveProperty('maxTokens', 16384);
+      expect(result.llmConfig).toHaveProperty('maxOutputTokens', 16384);
+    });
+
+    it('should not apply the Ergo default to other Amazon models', async () => {
+      const result = await initializeBedrock(
+        createMockParams({ model_parameters: { model: 'amazon.nova-lite-v1:0' } }),
+      );
+
+      expect(result.llmConfig).not.toHaveProperty('maxTokens');
+      expect(result.llmConfig).not.toHaveProperty('maxOutputTokens');
+    });
+
     it('should handle session token when provided', async () => {
       process.env.BEDROCK_AWS_SESSION_TOKEN = 'test-session-token';
       const params = createMockParams();

@@ -1521,25 +1521,25 @@ describe('Claude Model Tests', () => {
     });
   });
 
-  it('should return correct context length for Claude Fable 5.1 (1M)', () => {
-    expect(maxTokensMap[EModelEndpoint.anthropic]['claude-fable-5-1']).toBe(1000000);
+  it('should return correct context length for Claude Fable 5.2 (1M)', () => {
+    expect(maxTokensMap[EModelEndpoint.anthropic]['claude-fable-5-2']).toBe(1000000);
     expect(maxTokensMap[EModelEndpoint.anthropic]['claude-mythos-5-1']).toBe(1000000);
-    expect(getModelMaxTokens('claude-fable-5-1', EModelEndpoint.anthropic)).toBe(1000000);
+    expect(getModelMaxTokens('claude-fable-5-2', EModelEndpoint.anthropic)).toBe(1000000);
     expect(getModelMaxTokens('claude-mythos-5-1', EModelEndpoint.anthropic)).toBe(1000000);
   });
 
-  it('should match model names correctly for Claude Fable 5.1 without collapsing to Fable 5', () => {
+  it('should match model names correctly for Claude Fable 5.2 without collapsing to Fable 5', () => {
     const modelVariations = [
-      'claude-fable-5-1',
-      'claude-fable-5-1-20260901',
-      'claude-fable-5-1-latest',
-      'anthropic/claude-fable-5-1',
-      'claude-fable-5-1/anthropic',
-      'anthropic.claude-fable-5-1',
+      'claude-fable-5-2',
+      'claude-fable-5-2-20260901',
+      'claude-fable-5-2-latest',
+      'anthropic/claude-fable-5-2',
+      'claude-fable-5-2/anthropic',
+      'anthropic.claude-fable-5-2',
     ];
 
     modelVariations.forEach((model) => {
-      expect(matchModelName(model, EModelEndpoint.anthropic)).toBe('claude-fable-5-1');
+      expect(matchModelName(model, EModelEndpoint.anthropic)).toBe('claude-fable-5-2');
     });
 
     expect(matchModelName('claude-fable-5-20260609', EModelEndpoint.anthropic)).toBe(

@@ -643,7 +643,7 @@ describe('always-on thinking gates', () => {
     expect(resolveThinkingOffConfig(model)).toBeUndefined();
   });
 
-  test.each(['claude-fable-5-1', 'claude-mythos-5', 'anthropic/claude-fable-5-1'])(
+  test.each(['claude-fable-5-2', 'claude-mythos-5', 'anthropic/claude-fable-5-2'])(
     'Mythos-class %s shares the always-on contract',
     (model) => {
       expect(hasAlwaysOnThinking(model)).toBe(true);

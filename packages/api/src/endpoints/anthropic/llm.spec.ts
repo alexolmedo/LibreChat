@@ -1176,6 +1176,76 @@ describe('getLLMConfig', () => {
         });
       });
 
+      it('should forward effort via output_config for non-Claude models', () => {
+        const result = getLLMConfig('test-key', {
+          modelOptions: {
+            model: 'deepseek-flash',
+            effort: AnthropicEffort.low,
+          },
+        });
+
+        expect(result.llmConfig.thinking).toBeUndefined();
+        expect(result.llmConfig.invocationKwargs?.output_config).toEqual({
+          effort: AnthropicEffort.low,
+        });
+        expect(result.llmConfig.outputConfig).toEqual({ effort: AnthropicEffort.low });
+      });
+
+      it('should leave non-Claude models on the provider default without an effort', () => {
+        const result = getLLMConfig('test-key', {
+          modelOptions: { model: 'deepseek-flash' },
+        });
+
+        expect(result.llmConfig.invocationKwargs?.output_config).toBeUndefined();
+        expect(result.llmConfig.outputConfig).toBeUndefined();
+      });
+
+      it('should use the endpoint default effort for non-Claude models', () => {
+        const result = getLLMConfig('test-key', {
+          modelOptions: { model: 'deepseek-flash' },
+          defaultParams: { effort: AnthropicEffort.high },
+        });
+
+        expect(result.llmConfig.outputConfig).toEqual({ effort: AnthropicEffort.high });
+      });
+
+      it('should prefer a selected effort over the endpoint default', () => {
+        const result = getLLMConfig('test-key', {
+          modelOptions: {
+            model: 'deepseek-flash',
+            effort: AnthropicEffort.low,
+          },
+          defaultParams: { effort: AnthropicEffort.high },
+        });
+
+        expect(result.llmConfig.outputConfig).toEqual({ effort: AnthropicEffort.low });
+      });
+
+      it('should honor dropParams for effort on non-Claude models', () => {
+        const result = getLLMConfig('test-key', {
+          modelOptions: {
+            model: 'deepseek-flash',
+            effort: AnthropicEffort.low,
+          },
+          dropParams: ['effort'],
+        });
+
+        expect(result.llmConfig.outputConfig).toBeUndefined();
+      });
+
+      it('should not forward effort via output_config to non-adaptive Claude models', () => {
+        const result = getLLMConfig('test-key', {
+          modelOptions: {
+            model: 'claude-3-7-sonnet',
+            thinking: true,
+            effort: AnthropicEffort.low,
+          },
+        });
+
+        expect(result.llmConfig.invocationKwargs?.output_config).toBeUndefined();
+        expect(result.llmConfig.outputConfig).toBeUndefined();
+      });
+
       it('should set xhigh effort via output_config for Opus 4.7', () => {
         const result = getLLMConfig('test-key', {
           modelOptions: {
