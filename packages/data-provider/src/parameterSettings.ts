@@ -1043,6 +1043,9 @@ const bedrockGeneral: SettingsConfiguration = [
   librechat.fileTokenLimit,
 ];
 
+/** Amazon models (Ergo) reason by default, so expose the shared output budget. */
+const bedrockAmazon: SettingsConfiguration = [...bedrockGeneral, bedrock.maxTokens];
+
 const bedrockAnthropicCol1: SettingsConfiguration = [
   baseDefinitions.model as SettingDefinition,
   librechat.modelLabel,
@@ -1099,6 +1102,8 @@ const bedrockGeneralCol2: SettingsConfiguration = [
   bedrock.promptCacheTtl,
   librechat.fileTokenLimit,
 ];
+
+const bedrockAmazonCol2: SettingsConfiguration = [...bedrockGeneralCol2, bedrock.maxTokens];
 
 const bedrockZAI: SettingsConfiguration = [
   librechat.modelLabel,
@@ -1167,7 +1172,7 @@ export const paramSettings: Record<string, SettingsConfiguration | undefined> = 
   [`${EModelEndpoint.bedrock}-${BedrockProviders.Cohere}`]: bedrockCohere,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.Meta}`]: bedrockGeneral,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.AI21}`]: bedrockGeneral,
-  [`${EModelEndpoint.bedrock}-${BedrockProviders.Amazon}`]: bedrockGeneral,
+  [`${EModelEndpoint.bedrock}-${BedrockProviders.Amazon}`]: bedrockAmazon,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.DeepSeek}`]: bedrockGeneral,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.Moonshot}`]: bedrockMoonshot,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.MoonshotAI}`]: bedrockMoonshot,
@@ -1228,6 +1233,11 @@ const bedrockGeneralColumns = {
   col2: bedrockGeneralCol2,
 };
 
+const bedrockAmazonColumns = {
+  col1: bedrockGeneralCol1,
+  col2: bedrockAmazonCol2,
+};
+
 export const presetSettings: Record<
   string,
   | {
@@ -1261,7 +1271,7 @@ export const presetSettings: Record<
   },
   [`${EModelEndpoint.bedrock}-${BedrockProviders.Meta}`]: bedrockGeneralColumns,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.AI21}`]: bedrockGeneralColumns,
-  [`${EModelEndpoint.bedrock}-${BedrockProviders.Amazon}`]: bedrockGeneralColumns,
+  [`${EModelEndpoint.bedrock}-${BedrockProviders.Amazon}`]: bedrockAmazonColumns,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.DeepSeek}`]: bedrockGeneralColumns,
   [`${EModelEndpoint.bedrock}-${BedrockProviders.Moonshot}`]: {
     col1: bedrockMoonshotCol1,

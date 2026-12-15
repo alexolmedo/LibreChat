@@ -290,6 +290,19 @@ export function supportsCacheLifetime(model?: string, baseURL?: string | null): 
   );
 }
 
+/** Bedrock's OpenAI-compatible Responses API lives under `bedrock-runtime`. */
+function isBedrockOpenAIBaseURL(baseURL?: string | null): boolean {
+  if (!baseURL) {
+    return false;
+  }
+  try {
+    const { hostname, pathname } = new URL(baseURL);
+    return /^bedrock-runtime[.-]/i.test(hostname) && pathname.includes('/openai');
+  } catch {
+    return false;
+  }
+}
+
 export function isNativeCyberRequest({
   model,
   endpoint,
@@ -1083,6 +1096,7 @@ export function getOpenAILLMConfig({
   }
 
   let enableWebSearch = web_search;
+  const webSearchExternalAccess = addParams?.web_search_external_access === true;
   let enablePromptCache = promptCache;
   let promptCacheTtlValue = promptCacheTtl;
 
@@ -1180,6 +1194,10 @@ export function getOpenAILLMConfig({
         if (typeof value === 'boolean') {
           enableWebSearch = value;
         }
+        continue;
+      }
+      /** Deployment control for Bedrock's live Fetch; not a wire parameter. */
+      if (key === 'web_search_external_access') {
         continue;
       }
       if (key === 'promptCache') {
@@ -1345,7 +1363,15 @@ export function getOpenAILLMConfig({
      */
     const previouslyUsingResponsesApi = llmConfig.useResponsesApi === true;
     llmConfig.useResponsesApi = true;
-    tools.push({ type: 'web_search' });
+    tools.push({
+      type: 'web_search',
+      /** Bedrock's OpenAI-compatible Responses API defaults to live web access.
+       *  Without the `bedrock-websearch:ExternalWebAccess` IAM action the
+       *  default surfaces as an upstream 500 mid-stream, so Bedrock gets an
+       *  explicit flag; `addParams.web_search_external_access` opts into live
+       *  Fetch, while the safe default stays on the index/cache. */
+      ...(isBedrockOpenAIBaseURL(baseURL) ? { external_web_access: webSearchExternalAccess } : {}),
+    } as BindToolsInput);
     if (!silent && !previouslyUsingResponsesApi && !firstPartyEndpoint) {
       const safeEndpoint = (endpoint ?? 'unknown').replace(/[\r\n]/g, ' ');
       const safeModel = llmConfig.model?.replace(/[\r\n]/g, ' ');
