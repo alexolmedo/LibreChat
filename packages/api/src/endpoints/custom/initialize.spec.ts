@@ -1015,6 +1015,43 @@ describe('initializeCustom – native Anthropic provider', () => {
     );
   });
 
+  it('forwards effort to non-Claude models on the native path', async () => {
+    const params = createAnthropicParams(
+      {
+        provider: 'anthropic',
+        apiKey: 'sk-ant-custom',
+        baseURL: 'https://api.deepseek.com/anthropic',
+        models: { default: ['deepseek-flash'] },
+      },
+      { model: 'deepseek-flash', effort: 'low' },
+    );
+
+    const options = await initializeCustom(params);
+
+    expect(options.llmConfig).toHaveProperty('outputConfig', { effort: 'low' });
+    expect(options.llmConfig).not.toHaveProperty('thinking');
+  });
+
+  it('applies a paramDefinitions effort default on the native path', async () => {
+    const params = createAnthropicParams(
+      {
+        provider: 'anthropic',
+        apiKey: 'sk-ant-custom',
+        baseURL: 'https://api.deepseek.com/anthropic',
+        models: { default: ['deepseek-flash'] },
+        customParams: {
+          defaultParamsEndpoint: 'anthropic',
+          paramDefinitions: [{ key: 'effort', default: 'high' }],
+        },
+      },
+      { model: 'deepseek-flash' },
+    );
+
+    const options = await initializeCustom(params);
+
+    expect(options.llmConfig).toHaveProperty('outputConfig', { effort: 'high' });
+  });
+
   it('still uses the OpenAI-compatible client when no provider is set', async () => {
     const params = createAnthropicParams({
       apiKey: 'sk-test',

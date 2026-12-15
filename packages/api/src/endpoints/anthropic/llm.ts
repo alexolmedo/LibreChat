@@ -139,6 +139,11 @@ function getLLMConfig(
       ? !isThinkingOffConfig(persistedThinking)
       : (persistedThinking ?? anthropicSettings.thinking.default);
 
+  /** Admin-defined `customParams.paramDefinitions` can set an endpoint's default
+   *  effort; it must be resolved here because the later `defaultParams` pass
+   *  skips known conversation keys. */
+  const defaultEffort = options.defaultParams?.effort;
+
   const systemOptions = {
     thinking: thinkingFlag,
     promptCache: options.modelOptions?.promptCache ?? anthropicSettings.promptCache.default,
@@ -146,7 +151,9 @@ function getLLMConfig(
       options.modelOptions?.promptCacheTtl ?? anthropicSettings.promptCacheTtl.default,
     thinkingBudget:
       options.modelOptions?.thinkingBudget ?? anthropicSettings.thinkingBudget.default,
-    effort: options.modelOptions?.effort ?? anthropicSettings.effort.default,
+    effort:
+      options.modelOptions?.effort ??
+      (typeof defaultEffort === 'string' ? defaultEffort : anthropicSettings.effort.default),
     thinkingDisplay:
       options.modelOptions?.thinkingDisplay ??
       persistedDisplay ??
@@ -248,7 +255,20 @@ function getLLMConfig(
     ) {
       delete requestOptions.thinking;
     }
-    if (requestOptions.invocationKwargs?.output_config) {
+    /**
+     * The native Claude API accepts `output_config.effort` only on adaptive
+     * models, but Anthropic-compatible providers (e.g. DeepSeek) expose their
+     * reasoning depth through the same field for non-Claude models. Forward an
+     * explicitly selected effort, and keep dropping the field otherwise; an
+     * unset effort leaves the provider's own default in place.
+     */
+    const effort = systemOptions.effort;
+    if (!/claude/i.test(resolvedModel) && effort && !options.dropParams?.includes('effort')) {
+      requestOptions.invocationKwargs = {
+        ...requestOptions.invocationKwargs,
+        output_config: { effort },
+      };
+    } else if (requestOptions.invocationKwargs?.output_config) {
       delete requestOptions.invocationKwargs.output_config;
     }
   }
