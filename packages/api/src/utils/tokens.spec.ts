@@ -414,6 +414,7 @@ describe('Abliteration windows', () => {
     ['abliterated-model-large', 1000000],
     ['abliterated-model-large-v2', 1000000],
     ['abliterated-model-large-flash', 1048576],
+    ['abliterated-model-large-flash-v2', 1048576],
   ])('resolves %s to %i tokens', (model, expected) => {
     expect(getModelMaxTokens(model, EModelEndpoint.custom)).toBe(expected);
   });

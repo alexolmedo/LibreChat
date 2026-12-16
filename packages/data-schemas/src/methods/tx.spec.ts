@@ -3342,6 +3342,7 @@ describe('Newer model pricing', () => {
     'abliterated-model-large',
     'abliterated-model-large-v2',
     'abliterated-model-large-flash',
+    'abliterated-model-large-flash-v2',
     'glm-4.7',
     'glm-4.7-flash',
     'glm-5.1',
@@ -3398,6 +3399,7 @@ describe('Abliteration cache pricing', () => {
       'abliterated-model-large',
       'abliterated-model-large-v2',
       'abliterated-model-large-flash',
+      'abliterated-model-large-flash-v2',
     ]) {
       expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(cacheTokenValues[model].write);
       expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(cacheTokenValues[model].read);
