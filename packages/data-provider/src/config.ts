@@ -228,6 +228,7 @@ export const DEPLOYMENT_ONLY_CONFIG_PATHS: Readonly<Record<string, DeploymentOnl
   'registration.oauthStateTtlMs': 'startup',
   'server.readiness.checks.redis': 'startup',
   'server.readiness.checks.oidc': 'startup',
+  'server.streams': 'startup',
   'registration.samlPendingRequests': 'startup',
   'endpoints.agents.sessionReadBudgets': 'operator',
   'endpoints.agents.sessionRunBudget': 'operator',
@@ -1414,6 +1415,14 @@ export const discordChannelConfigSchema = z
       .strictObject({
         manifestLifetimeMs: z.number().int().min(1000).max(60_000).default(30_000),
         maxApplications: z.number().int().min(1).max(4096).default(1024),
+        /** How long the API answers an unknown application id from memory; 0 turns it off. */
+        unknownCacheMs: z.number().int().min(0).max(60_000).default(2000),
+        /** Unknown ids remembered at once; reaching it forgets them all. */
+        unknownCacheSize: z.number().int().min(1).max(65_536).default(1024),
+        /** Least time between the gateway's re-reads of the manifest for an unknown id. */
+        rereadIntervalMs: z.number().int().min(100).max(60_000).default(1000),
+        /** How long a delivery waits for that re-read; the gateway caps it at half the deadline. */
+        rereadWaitMs: z.number().int().min(0).max(2900).default(500),
       })
       .prefault({}),
     pacer: z
@@ -1434,6 +1443,10 @@ export const discordChannelConfigSchema = z
         reclaimMs: z.number().int().min(1000).max(300_000).default(30_000),
         streamLength: z.number().int().min(32).max(100_000).default(4096),
         maxPendingSignals: z.number().int().min(1).max(1024).default(64),
+        /** Jobs one process works on at once; leases keep each job with a single owner. */
+        concurrency: z.number().int().min(1).max(32).default(4),
+        /** Failed processing attempts before the member is told the command failed. */
+        maxAttempts: z.number().int().min(1).max(50).default(5),
       })
       .refine((value) => value.minPollMs <= value.maxPollMs)
       .prefault({}),
@@ -1454,7 +1467,7 @@ export const discordChannelConfigSchema = z
           })
           .optional(),
         maxPendingPerApplication: z.number().int().min(1).max(100_000).default(1000),
-        maxPendingPerActor: z.number().int().min(1).max(1000).default(20),
+        maxPendingPerActor: z.number().int().min(1).max(1000).default(5),
         maxPendingPerChannel: z.number().int().min(1).max(100_000).default(100),
         retentionMs: z.number().int().min(900_000).max(604_800_000).default(86_400_000),
       })
@@ -1474,14 +1487,20 @@ export const discordChannelConfigSchema = z
     applicationClaimTtlMs: z.number().int().min(1000).max(3_600_000).default(60_000),
     commandRecreationTtlMs: z.number().int().min(1000).max(300_000).default(60_000),
     /**
-     * Per-user management and link read ceilings and the provider metadata cache; 0 disables each
-     * and is the default, so a deployment opts in.
+     * Per-manager read and write ceilings, the provider metadata cache and the process refusal
+     * memory; 0 disables each. The ceilings and the refusal memory are on by default, the cache is
+     * off until a lifetime is set.
      */
     management: z
       .object({
-        readsPerMinute: z.number().int().min(0).max(600).default(0),
-        writesPerMinute: z.number().int().min(0).max(600).default(0),
+        /** Per manager; 0 turns the limit off. */
+        readsPerMinute: z.number().int().min(0).max(600).default(300),
+        writesPerMinute: z.number().int().min(0).max(600).default(30),
         metadataCacheMs: z.number().int().min(0).max(60_000).default(0),
+        /** How long one process remembers a refused lookup when no cache lifetime is set. */
+        refusalMemoryMs: z.number().int().min(0).max(60_000).default(10_000),
+        /** Refused lookups one process remembers before it starts over. */
+        refusalMemorySize: z.number().int().min(1).max(65_536).default(4096),
         /** How long a stored server icon stays fresh before the dialog re-reads it; 0 disables. */
         iconRefreshMs: z.number().int().min(0).max(604_800_000).default(86_400_000),
         /** Apps whose server icons one dialog load reads at once; each app reads one at a time. */
@@ -3421,6 +3440,12 @@ export const endpointSchema = baseEndpointSchema.merge(
        * Defaults to 5000 ms (max 300000 ms).
        */
       fetchTimeoutMs: z.number().int().positive().max(MAX_MODEL_FETCH_TIMEOUT_MS).optional(),
+      /**
+       * Serves `default ∩ fetched` instead of replacing `default` with the
+       * fetched list, so endpoints sharing one gateway can each present their
+       * own slice of its catalog. Requires `fetch`.
+       */
+      filter: z.boolean().optional(),
       userIdQuery: z.boolean().optional(),
     }),
     vision: visionSchema,
@@ -4760,7 +4785,7 @@ export const interfaceSchema = z
       public: false,
     },
     temporaryChat: true,
-    autoSubmitFromUrl: true,
+    autoSubmitFromUrl: false,
     colorModeFromUrl: false,
     runCode: true,
     webSearch: true,
@@ -5074,6 +5099,8 @@ export type ArchiveFileKey = {
 };
 
 export type TStartupConfig = {
+  /** Derived from the signed-in user's effective interface policy. */
+  autoSubmitFromUrlOptIn?: boolean;
   archiveFileKeys?: ArchiveFileKey[];
   conversationTitleOwnershipVersion?: typeof CONVERSATION_TITLE_OWNERSHIP_VERSION;
   appTitle: string;
@@ -6025,8 +6052,17 @@ export const serverReadinessChecksSchema = z
   })
   .strict();
 
+export const streamRuntimeReconcileAttemptsSchema = z.number().int().min(1).max(32).default(8);
+
 const serverConfigSchema = z
   .object({
+    streams: z
+      .object({
+        /** Maximum confirmation reads when a generation changes during runtime recovery. */
+        maxRuntimeReconcileAttempts: streamRuntimeReconcileAttemptsSchema,
+      })
+      .strict()
+      .optional(),
     readiness: z
       .object({ checks: serverReadinessChecksSchema.default({ redis: true, oidc: false }) })
       .strict()
@@ -6580,8 +6616,8 @@ export const alternateName = {
   [KnownEndpoints.helicone]: 'Helicone',
 };
 
-const responsesOnlyOpenAIModels = ['gpt-6-astra'];
-/** Tool calls with Sol, Luna and Terra require the Responses API. */
+/** Tool calls with Astra, Sol, Luna and Terra require the Responses API. */
+const responsesOnlyOpenAIModels = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra'];
 const responsesReasoningOpenAIModels = [
   'gpt-6.2-sol',
   'gpt-6.1-sol',
@@ -6665,6 +6701,7 @@ const sharedAnthropicModels = [
  * availability); Opus 4.1 has no global profile, so it uses `us.`.
  */
 export const bedrockModels = [
+  'global.anthropic.claude-fable-5-2',
   'global.anthropic.claude-fable-5-1',
   'global.anthropic.claude-fable-5',
   'global.anthropic.claude-opus-5-5',
@@ -6712,6 +6749,7 @@ export const defaultModels = {
   ],
   [EModelEndpoint.google]: [
     // Gemini 4 Models
+    'gemini-4-carbon',
     'gemini-4-neon',
     'gemini-4-hydrogen',
     'gemini-4-argon',
@@ -7299,6 +7337,10 @@ export enum SettingsTabValues {
    * Tab for Langfuse Settings
    */
   LANGFUSE = 'langfuse',
+  /**
+   * Tab for provider accounts, installs and webhooks
+   */
+  INTEGRATIONS = 'integrations',
   /**
    * Tab for Beta Features
    */
