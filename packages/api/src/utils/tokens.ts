@@ -560,6 +560,7 @@ const aggregateModels = {
   'abliterated-model-large': 1000000,
   'abliterated-model-large-v2': 1000000,
   'abliterated-model-large-flash': 1048576,
+  'abliterated-model-large-flash-v2': 1048576,
   ...qwenModels,
   ...xAIModels,
   ...googleModels,
