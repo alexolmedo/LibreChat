@@ -3266,6 +3266,8 @@ describe('Long-Context Premium Cache Pricing', () => {
 
 describe('One-Hour Cache Write Pricing', () => {
   const claudeModels = [
+    'claude-sonnet-5-6',
+    'claude-opus-5-6',
     'claude-sonnet-5-5',
     'claude-opus-5-5',
     'claude-haiku-4-5',
@@ -3794,6 +3796,58 @@ describe('Sonnet 5.5 pricing', () => {
       );
       expect(getCacheMultiplier({ model, cacheType: 'read', inputTokenCount })).toBe(0.1);
     }
+  });
+});
+
+describe('Claude 5.6 pricing', () => {
+  it.each([
+    ['claude-opus-5-6', 'claude-opus-5-6'],
+    ['claude-opus-5.6', 'claude-opus-5.6'],
+    ['anthropic/claude-opus-5-6', 'claude-opus-5-6'],
+    ['global.anthropic.claude-opus-5-6', 'claude-opus-5-6'],
+  ])('prices %s at the Opus 5.6 rate', (model, key) => {
+    for (const inputTokenCount of [1000, 200000, 1000000]) {
+      expect(getMultiplier({ model, tokenType: 'prompt', inputTokenCount })).toBe(
+        tokenValues[key].prompt,
+      );
+      expect(getMultiplier({ model, tokenType: 'completion', inputTokenCount })).toBe(
+        tokenValues[key].completion,
+      );
+      expect(getCacheMultiplier({ model, cacheType: 'write', inputTokenCount })).toBe(
+        cacheTokenValues[key].write,
+      );
+      expect(getCacheMultiplier({ model, cacheType: 'read', inputTokenCount })).toBe(
+        cacheTokenValues[key].read,
+      );
+    }
+    expect(tokenValues[key].prompt).toBe(4);
+    expect(tokenValues[key].completion).toBe(20);
+    expect(cacheTokenValues[key].read).toBe(0.2);
+  });
+
+  it.each([
+    ['claude-sonnet-5-6', 'claude-sonnet-5-6'],
+    ['claude-sonnet-5.6', 'claude-sonnet-5.6'],
+    ['anthropic/claude-sonnet-5-6', 'claude-sonnet-5-6'],
+    ['global.anthropic.claude-sonnet-5-6', 'claude-sonnet-5-6'],
+  ])('prices %s at the Sonnet 5.6 rate', (model, key) => {
+    for (const inputTokenCount of [1000, 200000, 1000000]) {
+      expect(getMultiplier({ model, tokenType: 'prompt', inputTokenCount })).toBe(
+        tokenValues[key].prompt,
+      );
+      expect(getMultiplier({ model, tokenType: 'completion', inputTokenCount })).toBe(
+        tokenValues[key].completion,
+      );
+      expect(getCacheMultiplier({ model, cacheType: 'write', inputTokenCount })).toBe(
+        cacheTokenValues[key].write,
+      );
+      expect(getCacheMultiplier({ model, cacheType: 'read', inputTokenCount })).toBe(
+        cacheTokenValues[key].read,
+      );
+    }
+    expect(tokenValues[key].prompt).toBe(2);
+    expect(tokenValues[key].completion).toBe(10);
+    expect(cacheTokenValues[key].read).toBe(0.1);
   });
 });
 

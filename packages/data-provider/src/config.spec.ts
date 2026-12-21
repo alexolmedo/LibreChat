@@ -3411,6 +3411,11 @@ describe('bedrockModels defaults', () => {
     expect(bedrockModels).toContain('global.anthropic.claude-opus-5');
     expect(bedrockModels).not.toContain('anthropic.claude-opus-5');
   });
+
+  it('offers Claude 5.6 as global inference profiles', () => {
+    expect(bedrockModels).toContain('global.anthropic.claude-opus-5-6');
+    expect(bedrockModels).toContain('global.anthropic.claude-sonnet-5-6');
+  });
 });
 
 describe('MCP Apps configuration', () => {

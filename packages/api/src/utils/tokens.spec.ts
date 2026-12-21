@@ -492,6 +492,22 @@ describe('Opus 5.5 token limits', () => {
   });
 });
 
+describe('Claude 5.6 token limits', () => {
+  it.each([
+    'claude-opus-5-6',
+    'claude-opus-5.6',
+    'anthropic/claude-opus-5-6',
+    'global.anthropic.claude-opus-5-6',
+    'claude-sonnet-5-6',
+    'claude-sonnet-5.6',
+    'anthropic/claude-sonnet-5-6',
+    'global.anthropic.claude-sonnet-5-6',
+  ])('resolves %s to the 1M Claude profile', (model) => {
+    expect(getModelMaxTokens(model)).toBe(1000000);
+    expect(getModelMaxTokens(model, EModelEndpoint.anthropic)).toBe(1000000);
+  });
+});
+
 describe('Haiku 5.5 token limits', () => {
   it.each([
     'claude-haiku-5-5',
