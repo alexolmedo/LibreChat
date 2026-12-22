@@ -121,6 +121,25 @@ describe('applyModelAwareDefaults', () => {
   );
 
   it.each([[googleParams], [agentParamSettings[EModelEndpoint.google] as SettingDefinition[]]])(
+    'offers Helium thinking levels including minimal without budget and sampling controls',
+    (settings) => {
+      const result = applyModelAwareDefaults(settings, EModelEndpoint.google, 'gemini-helium');
+      expect(maxOut(result)).toMatchObject({ default: 65536, range: { max: 65536 } });
+      expect(result.find((setting) => setting.key === 'thinkingLevel')?.options).toEqual([
+        '',
+        'minimal',
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+      ]);
+      for (const key of ['temperature', 'topP', 'topK', 'thinkingBudget']) {
+        expect(hasSetting(result, key)).toBe(false);
+      }
+    },
+  );
+
+  it.each([[googleParams], [agentParamSettings[EModelEndpoint.google] as SettingDefinition[]]])(
     'offers Carbon thinking levels without budget and sampling controls in chat and Agents',
     (settings) => {
       const result = applyModelAwareDefaults(settings, EModelEndpoint.google, 'gemini-4-carbon');

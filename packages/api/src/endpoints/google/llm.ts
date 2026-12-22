@@ -2,6 +2,7 @@ import { Providers } from '@librechat/agents';
 import { logger } from '@librechat/data-schemas';
 import {
   googleSettings,
+  isGeminiHelium,
   removeNullishValues,
   getGeminiForegroundLimits,
   supportsGeminiXHighThinking,
@@ -64,13 +65,16 @@ const geminiCarbonBlockedParams = [
  * variant defaults to `high`. Gemini 4 Neon defaults to `high`, adds `xhigh`, rejects
  * `minimal` and `thinkingBudget` with HTTP 400, and supports implicit caching only.
  * Gemini 4 Carbon takes `low`/`medium`/`high`, defaulting to `medium` (`high` on
- * `cyber-permissive`), and supports implicit caching only.
+ * `cyber-permissive`), and supports implicit caching only. Gemini Helium defaults to
+ * `high`, accepts all five levels including `minimal` and `xhigh`, and supports implicit
+ * caching only.
  * @see https://ai.google.dev/gemini-api/docs/latest-model#api-changes-and-parameter-updates
  * @see https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash
  * @see https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash
  * @see https://ai.google.dev/gemini-api/docs/models/gemini-4-argon
  * @see https://aistudio.google.com/docs/models/gemini-4-neon
  * @see https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-carbon
+ * @see https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/helium
  */
 const geminiFlashThinkingRules: ReadonlyArray<GeminiFlashThinkingRule> = [
   {
@@ -90,6 +94,17 @@ const geminiFlashThinkingRules: ReadonlyArray<GeminiFlashThinkingRule> = [
     default: 'HIGH',
     substitutions: { MINIMAL: 'LOW', THINKING_LEVEL_UNSPECIFIED: 'HIGH' },
     blockedParams: ['cachedContent', 'cached_content', 'maxReasoningTokens'],
+  },
+  {
+    id: 'gemini-helium',
+    default: 'HIGH',
+    substitutions: { THINKING_LEVEL_UNSPECIFIED: 'HIGH' },
+    blockedParams: [
+      ...geminiArgonBlockedParams,
+      'cachedContent',
+      'cached_content',
+      'maxReasoningTokens',
+    ],
   },
   {
     id: 'gemini-4-hydrogen',
@@ -158,6 +173,7 @@ const vertexMultiRegionOnlyModels = [
   'gemini-4-argon',
   'gemini-4-hydrogen',
   'gemini-4-neon',
+  'gemini-helium',
 ] as const;
 
 const vertexRegionMultiRegions: ReadonlyArray<[prefix: string, multiRegion: string]> = [
@@ -358,6 +374,9 @@ const urlContextExcludedModalityRegex = /(?:^|-)(?:image|live|tts|audio)(?:-|$)/
 function supportsUrlContext(model: string): boolean {
   const normalized = model.trim().toLowerCase();
   const modelId = normalized.split('/').pop() ?? normalized;
+  if (isGeminiHelium(modelId)) {
+    return true;
+  }
   if (urlContextExcludedModalityRegex.test(modelId)) {
     return false;
   }
@@ -683,7 +702,8 @@ export function getGoogleConfig(
    * `@librechat/agents/langchain/google-common`'s `formatGenerationConfig` reads it separately
    * from `thinkingConfig` — they serve different purposes in the request pipeline.
    */
-  const supportsThinkingLevel = /gemini-([3-9]|\d{2,})|gemma-([4-9]|\d{2,})/i.test(modelName);
+  const supportsThinkingLevel =
+    isGeminiHelium(modelName) || /gemini-([3-9]|\d{2,})|gemma-([4-9]|\d{2,})/i.test(modelName);
 
   if (supportsThinkingLevel && thinking) {
     const thinkingConfig: GoogleThinkingConfig = {

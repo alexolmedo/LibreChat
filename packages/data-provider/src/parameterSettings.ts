@@ -32,7 +32,12 @@ import {
   reasoningOverrideSchema,
   ReasoningParameterFormat,
 } from './schemas';
-import { isGeminiCarbon, getGeminiForegroundLimits, supportsGeminiXHighThinking } from './gemini';
+import {
+  isGeminiCarbon,
+  getGeminiForegroundLimits,
+  supportsGeminiXHighThinking,
+  supportsGeminiMinimalThinking,
+} from './gemini';
 import { gpt6Tier, gpt6Release, alwaysReasons, supportsProMode } from './families';
 import { resolveEffectiveUseResponsesApi } from './file-config';
 import { clampSettingRange } from './generate';
@@ -1904,6 +1909,7 @@ function applyModelFamilyDefaults(
     );
   }
   const xhighThinking = supportsGeminiXHighThinking(model);
+  const minimalThinking = supportsGeminiMinimalThinking(model);
   const levelsOnly = xhighThinking || isGeminiCarbon(model);
   const modelAwareSettings =
     endpoint === EModelEndpoint.google
@@ -1928,6 +1934,7 @@ function applyModelFamilyDefaults(
                 ...setting,
                 options: [
                   ThinkingLevel.unset,
+                  ...(minimalThinking ? [ThinkingLevel.minimal] : []),
                   ThinkingLevel.low,
                   ThinkingLevel.medium,
                   ThinkingLevel.high,

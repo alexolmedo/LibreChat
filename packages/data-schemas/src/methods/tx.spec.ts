@@ -2007,6 +2007,24 @@ describe('Google Model Tests', () => {
     expect(getPremiumRate('gemini-4-hydrogen', 'prompt', 900000)).toBeNull();
   });
 
+  it('should apply the Gemini Helium rates', () => {
+    for (const model of ['gemini-helium', 'models/gemini-helium']) {
+      expect(getValueKey(model, EModelEndpoint.google)).toBe('gemini-helium');
+      expect(getMultiplier({ model, tokenType: 'prompt', endpoint: EModelEndpoint.google })).toBe(
+        1.5,
+      );
+      expect(
+        getMultiplier({ model, tokenType: 'completion', endpoint: EModelEndpoint.google }),
+      ).toBe(7.5);
+      expect(getCacheMultiplier({ model, cacheType: 'write' })).toBe(1.5);
+      expect(getCacheMultiplier({ model, cacheType: 'read' })).toBe(0.075);
+    }
+  });
+
+  it('should not apply a long-context premium tier to Gemini Helium', () => {
+    expect(getPremiumRate('gemini-helium', 'prompt', 900000)).toBeNull();
+  });
+
   it('should not apply a long-context premium tier to Gemini 4 Carbon', () => {
     expect(getPremiumRate('gemini-4-carbon', 'prompt', 900000)).toBeNull();
   });

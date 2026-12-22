@@ -2,7 +2,9 @@ import {
   isGeminiNeon,
   isGeminiArgon,
   isGeminiCarbon,
+  isGeminiHelium,
   isGeminiHydrogen,
+  getGeminiHeliumRates,
   getGeminiHydrogenRates,
 } from 'librechat-data-provider';
 import type { TGoogleTokenConfig } from 'librechat-data-provider';
@@ -33,9 +35,13 @@ export function getGoogleTokenConfig(
     const read = regional ? 0.165 : 0.15;
     return { prompt: regional ? 3.3 : 3, completion: regional ? 16.5 : 15, read, cacheRead: read };
   }
-  if (!isGeminiHydrogen(model)) {
-    return undefined;
+  if (isGeminiHydrogen(model)) {
+    const standard = getGeminiHydrogenRates(location);
+    return { ...standard, cacheRead: standard.read };
   }
-  const standard = getGeminiHydrogenRates(location);
-  return { ...standard, cacheRead: standard.read };
+  if (isGeminiHelium(model)) {
+    const standard = getGeminiHeliumRates(location);
+    return { ...standard, cacheRead: standard.read };
+  }
+  return undefined;
 }

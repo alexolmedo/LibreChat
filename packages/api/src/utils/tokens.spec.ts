@@ -310,6 +310,12 @@ describe('Gemini 4 Carbon, Argon, and Hydrogen', () => {
     expect(getModelMaxTokens('gemini-4-carbon', EModelEndpoint.google)).toBe(1048576);
     expect(getModelMaxTokens('gemini-4-argon', EModelEndpoint.google)).toBe(1048576);
     expect(getModelMaxTokens('gemini-4-hydrogen', EModelEndpoint.google)).toBe(1048576);
+    expect(getModelMaxTokens('gemini-helium', EModelEndpoint.google)).toBe(1048576);
+  });
+
+  it('matches the Helium key for prefixed and versioned ids', () => {
+    expect(getModelMaxTokens('models/gemini-helium', EModelEndpoint.google)).toBe(1048576);
+    expect(getModelMaxTokens('gemini-helium-latest', EModelEndpoint.google)).toBe(1048576);
   });
 
   it('matches the Argon key for prefixed and variant ids', () => {
