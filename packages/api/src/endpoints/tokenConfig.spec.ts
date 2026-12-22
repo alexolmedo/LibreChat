@@ -38,13 +38,14 @@ describe('resolveTokenConfigMap', () => {
     'keeps Developer and Cloud estimates distinct with googleUsesVertex=%s',
     async (googleUsesVertex) => {
       const model = 'gemini-4-hydrogen';
+      const helium = 'gemini-helium';
       const neon = 'gemini-4-neon';
       const carbon = 'gemini-4-carbon';
       const argon = 'gemini-4-argon';
       const map = await resolveTokenConfigMap(
         {
           appConfig: appConfigWith([]),
-          modelsConfig: { google: [model, neon, carbon, argon] },
+          modelsConfig: { google: [model, helium, neon, carbon, argon] },
           userId: 'user-1',
           googleUsesVertex,
           googleLocation: 'eu',
@@ -69,6 +70,16 @@ describe('resolveTokenConfigMap', () => {
         cacheRead: googleUsesVertex ? 0.0825 : 0.075,
       });
       expect(map.vertexai[model]).toMatchObject({
+        prompt: 1.65,
+        completion: 8.25,
+        cacheRead: 0.0825,
+      });
+      expect(map.google[helium]).toMatchObject({
+        prompt: googleUsesVertex ? 1.65 : 1.5,
+        completion: googleUsesVertex ? 8.25 : 7.5,
+        cacheRead: googleUsesVertex ? 0.0825 : 0.075,
+      });
+      expect(map.vertexai[helium]).toMatchObject({
         prompt: 1.65,
         completion: 8.25,
         cacheRead: 0.0825,
