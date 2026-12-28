@@ -22,7 +22,7 @@
 # require: the `librechat-ai/` path is the one upstream republishes per dev build (the
 # older `danny-avila/` path went stale on 2026-10-01, missing @simplewebauthn/server and
 # @librechat/agents 4.0.4 that main now needs).
-ARG BASE=registry.librechat.ai/librechat-ai/librechat-dev-api@sha256:4fbc6fe90a73d37969d6c9c9a11f90f610b7f4e0c0b5db5e6aa426bc6ee22ec6
+ARG BASE=registry.librechat.ai/librechat-ai/librechat-dev-api@sha256:7ef967561f27f0fe38c3f7656ef2467c82ccbd2eb5349668066a9d9abecff077
 FROM ${BASE}
 
 COPY api/ /app/api/
