@@ -319,11 +319,15 @@ describe('Redis generation lease', () => {
       ttlMs: 10000,
       graceMs: 2000,
       recoverAfterMs: 30000,
+      startWithinMs: 120000,
     });
     expect(
       agentsEndpointSchema.parse({ redisGenerationLease: { ttlMs: 5000, recoverAfterMs: 60000 } })
         .redisGenerationLease,
-    ).toEqual({ ttlMs: 5000, graceMs: 2000, recoverAfterMs: 60000 });
+    ).toEqual({ ttlMs: 5000, graceMs: 2000, recoverAfterMs: 60000, startWithinMs: 120000 });
+    const startWithin = (startWithinMs: number) =>
+      agentsEndpointSchema.safeParse({ redisGenerationLease: { startWithinMs } }).success;
+    expect([74999, 75000, 1200000, 1200001].map(startWithin)).toEqual([false, true, true, false]);
     expect(agentsEndpointSchema.parse({ redisGenerationLease: false }).redisGenerationLease).toBe(
       false,
     );
@@ -5095,6 +5099,8 @@ describe('endpoints.agents.host', () => {
       ticketGraceMs: 3_600_000,
       programPingMs: 15_000,
       programIdleMs: 45_000,
+      chargeAwayMs: 180_000,
+      chargeFailedMs: 30_000,
     });
   });
 
@@ -5107,6 +5113,8 @@ describe('endpoints.agents.host', () => {
     ['ticketGraceMs', { ...host, ticketGraceMs: -1 }],
     ['programPingMs', { ...host, programPingMs: 0 }],
     ['programIdleMs', { ...host, programIdleMs: 0 }],
+    ['chargeAwayMs', { ...host, chargeAwayMs: 300_001 }],
+    ['chargeFailedMs', { ...host, chargeFailedMs: 300_001 }],
     ['an unknown field', { ...host, token: 'in the file by mistake' }],
   ])('is refused over %s', (_field, value) => {
     expect(parse(value).success).toBe(false);

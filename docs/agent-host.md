@@ -87,6 +87,15 @@ folder layout and does not work with it; the Helm chart can use either. The rele
    docker compose -f docker-compose.yml -f docker-compose.agent-host.yml up -d
    ```
 
+Keep this order: `librechat.yaml` first, then the start. The web process builds what the run process
+needs in the database, and only when it starts with `host` in its configuration. `up -d` does not
+restart a running container when only `librechat.yaml` changed, so after a later change to it
+restart both:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.agent-host.yml restart api agent-host
+```
+
 ## MCP servers of type `stdio`
 
 The run process starts the programs of these servers, also for tool lists and MCP Apps. The web
@@ -111,6 +120,18 @@ Two optional settings of `endpoints.agents.host`, in milliseconds:
 
 Both processes call remote A2A agents: variables that `librechat.yaml` names for them have to be in
 both files.
+
+## Recording what answers cost
+
+The run process has the web process record what an answer cost, and tries again while that fails. Two
+optional settings of `endpoints.agents.host`, in milliseconds, at most 300000 each:
+
+- `chargeAwayMs` (180000): how long it goes on while the web process does not answer. Keep it longer
+  than a restart of the web process: up to 60 seconds to stop, and its start.
+- `chargeFailedMs` (30000): how long it goes on once the web process has answered that it could not
+  record it. The end of the answer waits for this.
+
+After that the cost is not recorded, and the log of the run process has the amounts.
 
 ## The database logins
 
@@ -179,10 +200,15 @@ seconds. Both processes have to run the same release. Update them together with
 `docker compose pull` and `up -d`. If `mcpServers` changed, a run process that starts before the
 new web process knows only the old servers until the web process is up.
 
+Some releases change what the web process sends with a run. While only one of the two processes is
+updated, the run process then refuses runs before anything starts. A chat message waits in the
+browser and is sent again by itself for up to two minutes. API requests get a 503 with `Retry-After`.
+
 ## Health and metrics
 
 `/livez` answers as soon as the run process listens. `/readyz` also needs Redis, the indexes that the
 web process builds and a view `run_users` that leaves out all that this release leaves out. It
 returns 503 during shutdown. While an index, the view or a right is missing, the log of the run
-process names it. `/metrics` needs `METRICS_SECRET` in `.env.agent-host` and a scraper on the
+process names it. If it stays that way, restart the web process: it builds them only when it starts
+with `host` in `librechat.yaml`. `/metrics` needs `METRICS_SECRET` in `.env.agent-host` and a scraper on the
 `agents` network that sends it as a bearer token.

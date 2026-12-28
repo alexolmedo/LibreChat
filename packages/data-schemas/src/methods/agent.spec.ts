@@ -2007,6 +2007,24 @@ describe('Agent Methods', () => {
       expect(await getAgent({ id: agent.id })).toBeNull();
     });
 
+    test('reports a deleted agent as deleted when removing its permissions fails', async () => {
+      const agent = await createAgent({
+        id: `agent_${uuidv4()}`,
+        name: 'Gone',
+        provider: 'test',
+        model: 'test-model',
+        author: new mongoose.Types.ObjectId(),
+      });
+
+      const failure = jest
+        .spyOn(AclEntry, 'deleteMany')
+        .mockRejectedValueOnce(new Error('permission store down'));
+      await expect(methods.deleteAgent({ id: agent.id })).resolves.toMatchObject({ id: agent.id });
+      failure.mockRestore();
+
+      expect(await getAgent({ id: agent.id })).toBeNull();
+    });
+
     test('does not touch same-id references in another tenant when the author is tenantless', async () => {
       const authorId = new mongoose.Types.ObjectId();
       const sharedAgentId = `agent_${uuidv4()}`;
@@ -9558,6 +9576,39 @@ describe('getListAgentsByAccess - Sort Modes and Mine Filter', () => {
     const encode = (payload: unknown) => Buffer.from(JSON.stringify(payload)).toString('base64');
 
     const validObjectId = () => new mongoose.Types.ObjectId().toString();
+
+    test('still validates a cursor after access is revoked', async () => {
+      const { accessibleIds } = await seedTwoAgents();
+      const { after } = await getListAgentsByAccess({ accessibleIds, limit: 1, sort: 'author' });
+      const page = { accessibleIds: [], after };
+
+      await expect(getListAgentsByAccess({ ...page, sort: 'author' })).resolves.toEqual({
+        object: 'list',
+        data: [],
+        first_id: null,
+        last_id: null,
+        has_more: false,
+        after: null,
+      });
+      await expect(getListAgentsByAccess({ ...page, sort: 'popular' })).rejects.toMatchObject({
+        failure: 'ordering-mismatch',
+      });
+      await expect(getListAgentsByAccess({ ...page, after: 'bad' })).rejects.toMatchObject({
+        failure: 'unreadable',
+      });
+    });
+
+    test('rejects an out-of-range popular catch-up date even with empty access', async () => {
+      const after = encode({
+        sort: 'popular',
+        primary: '1',
+        secondary: validObjectId(),
+        readAt: Number.MAX_SAFE_INTEGER,
+      });
+      await expect(
+        getListAgentsByAccess({ accessibleIds: [], sort: 'popular', after }),
+      ).rejects.toMatchObject({ name: 'CastError', path: 'favoriteRaisedAt' });
+    });
 
     test.each([
       [

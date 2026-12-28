@@ -2,6 +2,7 @@
 import {
   ErrorTypes,
   ViolationTypes,
+  ImageEditErrorCode,
   APPROVAL_EXPIRED_ERROR,
   parseLangChainErrorCode,
 } from 'librechat-data-provider';
@@ -44,6 +45,8 @@ function errorCopy(): Record<string, string> {
     [ErrorTypes.AGENT_NOT_FOUND]: 'com_error_agent_not_found',
     [ErrorTypes.ENDPOINT_ADDRESS_BLOCKED]: 'com_error_endpoint_address_blocked',
     [ErrorTypes.CODE_ENVIRONMENT_REFUSED]: 'com_error_code_environment_refused',
+    [ErrorTypes.CODE_FILES_REFUSED]: 'com_error_code_files_refused',
+    [ErrorTypes.CODE_FILES_RATE_LIMITED]: 'com_error_code_files_rate_limited',
     [ErrorTypes.RUN_PROCESS_LOST]: 'com_error_run_process_lost',
     [ErrorTypes.MODERATION]: 'com_error_moderation',
     [ErrorTypes.INVALID_ACTION]: 'com_error_invalid_action_error',
@@ -95,6 +98,13 @@ function errorCopy(): Record<string, string> {
     [ViolationTypes.VERIFY_EMAIL_LIMIT]: 'com_error_verify_email_limit',
     [ViolationTypes.NON_BROWSER]: 'com_error_non_browser',
     [ViolationTypes.GENERAL]: 'com_error_request_blocked',
+    [ImageEditErrorCode.invalid]: 'com_error_image_edit_invalid',
+    [ImageEditErrorCode.sourceNotFound]: 'com_error_image_edit_source_not_found',
+    [ImageEditErrorCode.unsupportedImage]: 'com_error_image_edit_unsupported_image',
+    [ImageEditErrorCode.imageTooLarge]: 'com_error_image_edit_image_too_large',
+    [ImageEditErrorCode.checkFailed]: 'com_error_image_edit_check_failed',
+    [ImageEditErrorCode.notQueueable]: 'com_error_image_edit_not_queueable',
+    [ImageEditErrorCode.notSupported]: 'com_error_image_edit_not_supported',
   };
   return copyKeys;
 }

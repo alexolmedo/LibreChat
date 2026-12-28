@@ -238,6 +238,7 @@ export type DeploymentOnlyConfigReason = 'startup' | 'operator' | 'unused';
 export const DEPLOYMENT_ONLY_CONFIG_PATHS: Readonly<Record<string, DeploymentOnlyConfigReason>> = {
   persistence: 'operator',
   roleCache: 'startup',
+  agentPlugins: 'startup',
   configCache: 'operator',
   authorOrderCache: 'operator',
   'telemetry.stackTraceLimit': 'operator',
@@ -2411,10 +2412,12 @@ export const DEFAULT_REDIS_GENERATION_LEASE: Readonly<{
   ttlMs: number;
   graceMs: number;
   recoverAfterMs: number;
+  startWithinMs: number;
 }> = {
   ttlMs: 10_000,
   graceMs: 2_000,
   recoverAfterMs: 30_000,
+  startWithinMs: 120_000,
 };
 export const DEFAULT_CACHE_CLEAR_TIMEOUT_MS = 1000;
 
@@ -2788,6 +2791,21 @@ export const a2aRuntimeSchema = z
   });
 export type A2ARuntimeOptions = z.infer<typeof a2aRuntimeSchema>;
 
+/** When tool calls that missed for the same reason are worth a hint in Insights. */
+export const insightsFixesSchema = z.object({
+  /** How sure a rating (`endpoints.agents.toolRating`) must be that a call missed before it counts,
+   *  from 0.5 to 1. Applies to calls from now on: earlier ones were counted as they came. */
+  minDoubt: z.number().min(0.5).max(1).default(0.7),
+  /** Calls that must miss for the same reason. */
+  minCalls: z.number().int().min(1).default(5),
+  /** Days on which they must happen, so that one run in a loop is no hint. */
+  minDays: z.number().int().min(1).max(90).default(2),
+  /** The share of checked results that must be in doubt, from 0 to 1. Some doubts are wrong, so a
+   *  busy tool collects a few that mean nothing. */
+  minDoubtShare: z.number().min(0).max(1).default(0.02),
+});
+export type TInsightsFixes = z.infer<typeof insightsFixesSchema>;
+
 /** Who rates whether a tool call's result delivers what the call was for. */
 export const toolRatingSchema = z.object({
   /** Sends the input and output of tool calls to the service below. */
@@ -2871,6 +2889,16 @@ export const agentsEndpointSchema = baseEndpointSchema
           programPingMs: z.number().int().min(1000).max(300000).default(15000),
           /** After how long without a sign of the other side the connection and the program end. */
           programIdleMs: z.number().int().min(2000).max(600000).default(45000),
+          /**
+           * How long the run process goes on trying to record what an answer cost while the web
+           * process does not answer, such as during its restart: 60 seconds to stop, and its start.
+           */
+          chargeAwayMs: z.number().int().min(1000).max(300000).default(180000),
+          /**
+           * How long it goes on once the web process has answered that it could not record it. The
+           * end of the answer waits for this.
+           */
+          chargeFailedMs: z.number().int().min(1000).max(300000).default(30000),
         })
         .strict()
         .optional(),
@@ -3036,6 +3064,13 @@ export const agentsEndpointSchema = baseEndpointSchema
               .min(5_000)
               .max(600_000)
               .default(DEFAULT_REDIS_GENERATION_LEASE.recoverAfterMs),
+            /** How long a run may exist before its first lease. After that its server counts as gone. At least one look for such runs (15 s) and the time a server has to end one (60 s). */
+            startWithinMs: z
+              .number()
+              .int()
+              .min(75_000)
+              .max(1_200_000)
+              .default(DEFAULT_REDIS_GENERATION_LEASE.startWithinMs),
           }),
         ])
         .default(DEFAULT_REDIS_GENERATION_LEASE),
@@ -5211,6 +5246,7 @@ export const interfaceSchema = z
           enabled: z.boolean().optional(),
           /** Rows in each ranking: models, agents, top and quiet people. */
           limit: z.number().int().min(1).max(50).optional(),
+          fixes: insightsFixesSchema.partial().optional(),
         }),
       ])
       .optional(),
@@ -6993,6 +7029,16 @@ export const toolCallPreviewsConfigSchema = z.object({
 
 export type TToolCallPreviewsConfig = z.infer<typeof toolCallPreviewsConfigSchema>;
 
+export const DEFAULT_PLUGIN_MAX_LINKED_FILES = 10_000;
+
+/** The Agent Plugins packages an operator installs in `DEPLOYMENT_PLUGINS_DIR`. */
+export const agentPluginsConfigSchema = z
+  .object({
+    /** Files and folders the skills of one plugin may read through symlinks inside the package. */
+    maxLinkedFiles: z.number().int().min(0).max(1_000_000).default(DEFAULT_PLUGIN_MAX_LINKED_FILES),
+  })
+  .strict();
+
 /** Regional role caching. Change streams must be enabled on the roles collection. */
 export const roleCacheConfigSchema = z.object({
   enabled: z.boolean().default(false),
@@ -7122,7 +7168,11 @@ const endpointsSchema = z
     [EModelEndpoint.openAI]: modelListEndpointSchema
       .extend({
         addParams: z
-          .object({ prompt_cache_options: openAICacheOptionsSchema.optional() })
+          .object({
+            prompt_cache_options: openAICacheOptionsSchema.optional(),
+            /** Decides the API for every request, for a reverse proxy LibreChat cannot tell apart. */
+            useResponsesApi: z.boolean().optional(),
+          })
           .optional(),
       })
       .optional(),
@@ -7465,6 +7515,7 @@ export const configSchema = z.object({
     .optional(),
   cache: z.boolean().default(true),
   roleCache: roleCacheConfigSchema.optional(),
+  agentPlugins: agentPluginsConfigSchema.optional(),
   configCache: localCacheLimits.optional(),
   authorOrderCache: localCacheLimits.optional(),
   projects: chatProjectsConfigSchema,
@@ -7644,6 +7695,9 @@ export const configSchema = z.object({
             .min(1)
             .max(8)
             .default([5 * 60_000, 10 * 60_000, 20 * 60_000, 30 * 60_000]),
+          /** How long one server may take to list its tools: for a chat whose catalog is cold, and
+           * for the tools the owner of an event trigger is shown to allow. Also how long a run of
+           * such a trigger may wait to learn which servers there are. */
           discoveryTimeoutMs: z
             .number()
             .int()
@@ -8484,6 +8538,14 @@ export enum ErrorTypes {
    */
   CODE_ENVIRONMENT_REFUSED = 'code_environment_refused',
   /**
+   * The code environment did not take a file that the code of this turn needs.
+   */
+  CODE_FILES_REFUSED = 'code_files_refused',
+  /**
+   * The same, when the only reason was the code environment's rate limit.
+   */
+  CODE_FILES_RATE_LIMITED = 'code_files_rate_limited',
+  /**
    * The server that was writing the answer is gone.
    */
   RUN_PROCESS_LOST = 'run_process_lost',
@@ -8647,6 +8709,10 @@ export enum ErrorTypes {
    * Provider accepted the request, then sent nothing for longer than the model response timeout
    */
   MODEL_STREAM_STALLED = 'model_stream_stalled',
+  /**
+   * Provider refuses tools on Chat Completions while the model reasons
+   */
+  REASONING_TOOLS_REFUSED = 'reasoning_tools_refused',
   /**
    * An agent model provider failed and the run could not recover.
    */

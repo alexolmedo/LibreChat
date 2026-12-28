@@ -430,7 +430,11 @@ function EventPageBody({
                       aria-describedby={`${id}-prompt-note`}
                     />
                     <p id={`${id}-prompt-note`} className="text-text-secondary text-xs">
-                      {localize('com_ui_events_prompt_note')}
+                      {localize(
+                        current?.madeBy === 'agent'
+                          ? 'com_ui_events_prompt_note_followed'
+                          : 'com_ui_events_prompt_note',
+                      )}
                     </p>
                     {placeholders && (
                       <Placeholders
@@ -529,7 +533,7 @@ function EventPageBody({
 
                     <EventAccess f={f} readOnly={readOnly} />
 
-                    <EventRecentRuns subscription={current} headingId={runsHeadingId} />
+                    <EventRecentRuns subscription={current} headingId={runsHeadingId} page />
                   </div>
                 </Section>
               )}

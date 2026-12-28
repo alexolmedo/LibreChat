@@ -2532,16 +2532,21 @@ export function createAgentMethods(
       await endWaitingRuns(mongoose, { agentIds: [id], tenantId }, 'START_DENIED');
       await purgeUsage(mongoose, 'agent', [agent.id], agent.tenantId ?? null);
       const deletedAgent = agent as unknown as { id: string; tenantId?: string };
-      await Promise.all([
-        removeAllPermissions({
-          resourceType: ResourceType.AGENT,
-          resourceId: agent._id,
-        }),
-        removeAllPermissions({
-          resourceType: ResourceType.REMOTE_AGENT,
-          resourceId: agent._id,
-        }),
-      ]);
+      /* The agent is gone and a repeat cannot find it, so this cannot fail the request. */
+      try {
+        await Promise.all([
+          removeAllPermissions({
+            resourceType: ResourceType.AGENT,
+            resourceId: agent._id,
+          }),
+          removeAllPermissions({
+            resourceType: ResourceType.REMOTE_AGENT,
+            resourceId: agent._id,
+          }),
+        ]);
+      } catch (error) {
+        logger.error('[deleteAgent] Error removing agent permissions', error);
+      }
       try {
         await removeAgentIdsFromEdges(Agent, [deletedAgent.id], deletedAgent.tenantId ?? null);
       } catch (error) {
@@ -2827,6 +2832,17 @@ export function createAgentMethods(
       }
       throw new AgentSortCursorError(decoded.kind);
     };
+
+    if (accessibleIds?.length === 0) {
+      const cursor = readCursor();
+      // Let Mongoose report an invalid popular catch-up date as it does for nonempty lists.
+      if (
+        cursor?.readAt === undefined ||
+        !Number.isNaN(new Date(cursor.readAt - FAVORITE_RISE_MARGIN_MS).getTime())
+      ) {
+        return buildEnvelope([], false, null);
+      }
+    }
 
     /**
      * Pages an author-ordered walk from an order held for its length. The order is the agents in

@@ -199,6 +199,7 @@ const PreviewPlaceholderRow = memo(
       fileId: file.file_id,
       user: file.user,
       source: file.source,
+      type: file.type,
     });
     const visibleFilename = displayFilename(attachment.filename);
     const subtitleText =
@@ -261,6 +262,7 @@ const FileAttachment = memo(({ attachment }: { attachment: Partial<TAttachment> 
     fileId: file.file_id,
     user: file.user,
     source: file.source,
+    type: file.type,
   });
   const extension = attachment.filename?.split('.').pop();
   /* Bridge the deferred-preview lifecycle: poll the backend for the
@@ -454,6 +456,7 @@ const TextAttachment = memo(
       fileId: file.file_id,
       user: file.user,
       source: file.source,
+      type: file.type,
     });
     const extension = attachment.filename?.split('.').pop();
     const text = file.text ?? '';
@@ -555,6 +558,7 @@ const ImageAttachment = memo(({ attachment }: { attachment: TAttachment }) => {
         width,
         height,
         className: 'mb-4',
+        fileId: (attachment as TFile & TAttachmentMetadata).file_id,
       })}
     </div>
   );
