@@ -7,14 +7,17 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { fetch as undiciFetch, Agent, Response as UndiciResponse } from 'undici';
 import {
   Client,
+  withInputRequired,
   SSEClientTransport,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
 import type {
   Transport,
   RequestOptions,
+  StandardSchemaV1,
   ClientCapabilities,
   ServerCapabilities,
+  InputRequiredResult,
 } from '@modelcontextprotocol/client';
 import type {
   RequestInit as UndiciRequestInit,
@@ -33,6 +36,7 @@ import type { CycleState } from './cycles';
 import type * as t from './types';
 import {
   toMCPError,
+  MCPToolRateLimitError,
   getHttpStatus,
   extractSSEErrorMessage,
   isOAuthAuthenticationError,
@@ -98,6 +102,7 @@ import { getTunnelOptions } from '~/utils/proxy';
 import { isAddressAllowed } from '~/auth/domain';
 import { awaitOboOperation } from './oauth/obo';
 import { withTimeout } from '~/utils/promise';
+import { withQuestions } from './questions';
 import { ChangeListener } from './listener';
 import { RESOURCE_MIME_TYPE } from './apps';
 import { mcpConfig } from './mcpConfig';
@@ -1221,6 +1226,7 @@ export class MCPConnection extends EventEmitter {
   private readonly asksRevision: boolean;
   /** `new` is 2026-07-28: no greeting, no session, and changes only on a stream we ask for. */
   private revision: 'asking' | 'old' | 'new' = 'old';
+  private readonly capabilities: ClientCapabilities;
   /** Asking a program may mean to start it twice, so one that turned out old is not asked again. */
   private isOldProgram = false;
   private listener?: ChangeListener;
@@ -1288,6 +1294,7 @@ export class MCPConnection extends EventEmitter {
   timeout?: number;
   /** Longest time (ms) of one tool call that reports progress; never below `timeout`. */
   readonly maxTimeout: number;
+  readonly resend: t.MCPOptions['resend'];
   sseReadTimeout?: number;
   url?: string;
 
@@ -1445,12 +1452,13 @@ export class MCPConnection extends EventEmitter {
       params.serverConfig.maxTimeout ?? DEFAULT_MAX_TOOL_TIMEOUT,
       this.timeout ?? DEFAULT_TIMEOUT,
     );
+    this.resend = params.serverConfig.resend;
     this.sseReadTimeout = params.serverConfig.sseReadTimeout;
     this.createdAt = Date.now(); // Record creation timestamp for staleness detection
     if (params.oauthTokens) {
       this.oauthTokens = params.oauthTokens;
     }
-    const capabilities: ClientCapabilities =
+    this.capabilities =
       this.capabilityProfile === MCP_APPS_CAPABILITY_PROFILE
         ? { extensions: { [MCP_UI_EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } }
         : {};
@@ -1463,7 +1471,7 @@ export class MCPConnection extends EventEmitter {
         version: '1.2.3',
       },
       {
-        capabilities,
+        capabilities: this.capabilities,
         /** Only a person may answer a question of the server, never the client by itself. */
         inputRequired: { autoFulfill: false },
         ...(this.asksRevision && {
@@ -1688,6 +1696,11 @@ export class MCPConnection extends EventEmitter {
           if (guardStreamableHTTPResponses && isGet) markSseOpenRejection(error);
           throw error;
         });
+        // The SDK discards Retry-After and includes the response body in the thrown error.
+        if (response.status === 429 && containsToolInvocation(currentInit.body)) {
+          await response.body?.cancel().catch(() => undefined);
+          throw new MCPToolRateLimitError(response.headers.get('retry-after'));
+        }
         if (
           (rejectDirectBearerAuthentication || (reportRejection && reauthorize)) &&
           (response.status === 401 || response.status === 403)
@@ -2882,6 +2895,8 @@ export class MCPConnection extends EventEmitter {
 
     transport.onerror = (cause) => {
       const error = toMCPError(cause);
+      // A refused tool call does not invalidate the session or other calls in flight.
+      if (error instanceof MCPToolRateLimitError) return;
       if (this.resolveRequestHeaders && isOwnedAbortError(error, getMCPDispatchSignal())) {
         logger.debug(`${this.getLogPrefix()} Request cancelled before dispatch`);
         return;
@@ -3526,6 +3541,12 @@ export class MCPConnection extends EventEmitter {
     }
   }
 
+  /** Also gives back a question of the server, which ended the call, in place of its result. */
+  async request(
+    request: MCPRequest<'tools/call'>,
+    options: RequestOptions & { allowInputRequired: true },
+  ): Promise<MCPResult<'tools/call'> | InputRequiredResult>;
+
   /**
    * Sends one request to the server and reads its answer. Lists go through here too: the client's
    * own `listTools()` and its like read every page by themselves, past the limits set here.
@@ -3533,13 +3554,22 @@ export class MCPConnection extends EventEmitter {
   async request<M extends MCPMethod>(
     request: MCPRequest<M>,
     options?: RequestOptions,
-  ): Promise<MCPResult<M>> {
+  ): Promise<MCPResult<M>>;
+
+  async request<M extends MCPMethod>(
+    request: MCPRequest<M>,
+    options?: RequestOptions,
+  ): Promise<MCPResult<M> | InputRequiredResult> {
     options?.signal?.throwIfAborted();
-    const send = async (headers?: Record<string, string>): Promise<MCPResult<M>> => {
+    const send = async (
+      headers?: Record<string, string>,
+    ): Promise<MCPResult<M> | InputRequiredResult> => {
+      const results = this.revision === 'new' ? NEW_RESULTS : RESULTS;
+      const schema: StandardSchemaV1<unknown, MCPResult<M>> = results[request.method];
       try {
         return await this.client.request(
           request,
-          (this.revision === 'new' ? NEW_RESULTS : RESULTS)[request.method],
+          options?.allowInputRequired ? withInputRequired(schema) : schema,
           headers ? { ...options, headers: { ...options?.headers, ...headers } } : options,
         );
       } catch (error) {
@@ -3565,6 +3595,14 @@ export class MCPConnection extends EventEmitter {
       options?.signal?.throwIfAborted();
       return send(wanted);
     }
+  }
+
+  /**
+   * What a call must carry so that the server may ask the person something. Nothing for a server
+   * of an older revision, which knows no such note for one call.
+   */
+  get questionMeta(): ReturnType<typeof withQuestions> | undefined {
+    return this.revision === 'new' ? withQuestions(this.capabilities) : undefined;
   }
 
   /** What the server said it can do when the connection was last opened. */

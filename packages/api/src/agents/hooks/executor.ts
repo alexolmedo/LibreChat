@@ -1,14 +1,21 @@
 import { spawnSync } from 'node:child_process';
 import { Tools } from 'librechat-data-provider';
 import { logger } from '@librechat/data-schemas';
-import { BashExecutionToolDefinition, ReadFileToolDefinition } from '@librechat/agents';
+import {
+  BashExecutionToolDefinition,
+  ReadFileToolDefinition,
+  CODE_EXECUTION_TOOLS,
+} from '@librechat/agents';
 import type { HookEvent, HookOutput, ToolDecision, StopDecision } from '@librechat/agents';
 import type { PluginHookExecutor, PluginHookExecutionRequest } from './runtime';
 import type { PluginHookCapabilities } from './compatibility';
 import type { PluginHookHandler } from './schema';
+import type { ProcessResult } from './process';
 import { CREATE_FILE_TOOL_NAME, EDIT_FILE_TOOL_NAME } from '~/agents/tools';
+import { getSafeErrorMetadata } from '~/utils/errors';
+import { describeExit, runProcess } from './process';
+import { PluginHookFailure } from './guard';
 import { windowsCommand } from './windows';
-import { runProcess } from './process';
 
 const MAX_REASON_LENGTH = 2_000;
 const MAX_ADDITIONAL_CONTEXT_LENGTH = 32_768;
@@ -26,7 +33,8 @@ const STOP_DECISIONS: ReadonlySet<string> = new Set<StopDecision>(['continue', '
 const TOOL_INPUT_DECISIONS: ReadonlySet<string> = new Set([...TOOL_DECISIONS, 'approve', 'block']);
 const STOP_INPUT_DECISIONS: ReadonlySet<string> = STOP_DECISIONS;
 const STDOUT_CONTEXT_EVENTS: ReadonlySet<string> = new Set(['SessionStart', 'UserPromptSubmit']);
-const PASSTHROUGH_ENV_VARS = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ'] as const;
+/** PowerShell needs `PATHEXT` to find and run programs. */
+const PASSTHROUGH_ENV_VARS = ['PATH', 'PATHEXT', 'HOME', 'LANG', 'LC_ALL', 'TZ'] as const;
 
 interface EventTraits {
   /** Whether the matcher queries a runtime tool name, enabling alias translation. */
@@ -100,9 +108,19 @@ function toClaudeEditInput(toolInput: Record<string, unknown>): Record<string, u
   return renamed;
 }
 
+/** Shows a program under the field that a guard of `Bash` reads. */
+function toClaudeCommandInput(toolInput: Record<string, unknown>): Record<string, unknown> {
+  return typeof toolInput.code === 'string' ? { ...toolInput, command: toolInput.code } : toolInput;
+}
+
 interface ClaudeToolAlias {
   claudeName: string;
   runtimeName: string;
+  /**
+   * Also stands for the runtime name where a matcher uses the Claude name. A hook that names no
+   * tool, or this one by its runtime name, is told the runtime name.
+   */
+  secondary?: boolean;
   /** Presents the runtime tool arguments under Claude's field names. */
   toPluginInput?: (toolInput: Record<string, unknown>) => Record<string, unknown>;
 }
@@ -113,12 +131,20 @@ interface ClaudeToolAlias {
  * parallel table is how the `WebSearch` mapping was originally missed.
  * Without this table a plugin authored against Claude's namespace (`Bash`,
  * `Write`) would plan as ready yet register a matcher that never fires — a
- * silently bypassed guard. `bash_tool` and `web_search` share Claude's
- * load-bearing field names (`command`, `query`), so only the file tools
- * need input translation.
+ * silently bypassed guard. `Bash` stands for every tool that runs commands or
+ * programs. `bash_tool` and `web_search` share Claude's load-bearing field names
+ * (`command`, `query`), so they need no input translation.
  */
 const CLAUDE_TOOL_ALIASES: readonly ClaudeToolAlias[] = [
   { claudeName: 'Bash', runtimeName: BashExecutionToolDefinition.name },
+  ...[...CODE_EXECUTION_TOOLS]
+    .filter((name) => name !== BashExecutionToolDefinition.name)
+    .map((runtimeName) => ({
+      claudeName: 'Bash',
+      runtimeName,
+      secondary: true,
+      toPluginInput: toClaudeCommandInput,
+    })),
   { claudeName: 'Write', runtimeName: CREATE_FILE_TOOL_NAME, toPluginInput: toClaudeFileInput },
   { claudeName: 'Edit', runtimeName: EDIT_FILE_TOOL_NAME, toPluginInput: toClaudeEditInput },
   {
@@ -128,9 +154,6 @@ const CLAUDE_TOOL_ALIASES: readonly ClaudeToolAlias[] = [
   },
   { claudeName: 'WebSearch', runtimeName: Tools.web_search },
 ];
-const ALIAS_BY_CLAUDE: ReadonlyMap<string, ClaudeToolAlias> = new Map(
-  CLAUDE_TOOL_ALIASES.map((alias) => [alias.claudeName, alias]),
-);
 const ALIAS_BY_RUNTIME: ReadonlyMap<string, ClaudeToolAlias> = new Map(
   CLAUDE_TOOL_ALIASES.map((alias) => [alias.runtimeName, alias]),
 );
@@ -147,9 +170,9 @@ const ALIAS_BY_RUNTIME: ReadonlyMap<string, ClaudeToolAlias> = new Map(
 const TOOL_NAME_BOUNDARY_BEFORE = '(?<![\\w-])';
 const TOOL_NAME_BOUNDARY_AFTER = '(?![\\w-])';
 const ALIAS_TOKEN_PATTERN = new RegExp(
-  `${TOOL_NAME_BOUNDARY_BEFORE}(${CLAUDE_TOOL_ALIASES.map((alias) => alias.claudeName).join(
-    '|',
-  )})${TOOL_NAME_BOUNDARY_AFTER}`,
+  `${TOOL_NAME_BOUNDARY_BEFORE}(${[
+    ...new Set(CLAUDE_TOOL_ALIASES.map((alias) => alias.claudeName)),
+  ].join('|')})${TOOL_NAME_BOUNDARY_AFTER}`,
   'g',
 );
 /** Character classes and escapes where token substitution could corrupt regex semantics. */
@@ -180,6 +203,13 @@ const UNSUPPORTED_TOOL_PATTERN = new RegExp(
     '|',
   )})${TOOL_NAME_BOUNDARY_AFTER}`,
 );
+
+/** Whether the matcher itself uses the runtime name, whose payload then stays as it is. */
+function namesRuntimeTool(matcher: string, runtimeName: string): boolean {
+  return new RegExp(`${TOOL_NAME_BOUNDARY_BEFORE}${runtimeName}${TOOL_NAME_BOUNDARY_AFTER}`).test(
+    matcher,
+  );
+}
 
 function containsAliasToken(matcher: string): boolean {
   ALIAS_TOKEN_PATTERN.lastIndex = 0;
@@ -244,12 +274,14 @@ export const commandExecutorCapabilities: PluginHookCapabilities = {
     ALIAS_TOKEN_PATTERN.lastIndex = 0;
     const translatedToolNames = new Set<string>();
     const mapped = matcher.replace(ALIAS_TOKEN_PATTERN, (claudeName) => {
-      const alias = ALIAS_BY_CLAUDE.get(claudeName);
-      if (alias === undefined) {
-        return claudeName;
+      const aliases = CLAUDE_TOOL_ALIASES.filter((alias) => alias.claudeName === claudeName);
+      for (const { runtimeName, secondary } of aliases) {
+        if (secondary !== true || !namesRuntimeTool(matcher, runtimeName)) {
+          translatedToolNames.add(runtimeName);
+        }
       }
-      translatedToolNames.add(alias.runtimeName);
-      return alias.runtimeName;
+      const names = aliases.map(({ runtimeName }) => runtimeName).join('|');
+      return aliases.length > 1 ? `(?:${names})` : names;
     });
     /**
      * The produced names scope reverse payload translation per invocation:
@@ -262,6 +294,9 @@ export const commandExecutorCapabilities: PluginHookCapabilities = {
       translatedToolNames: Array.from(translatedToolNames),
     };
   },
+  wildcardToolNames: CLAUDE_TOOL_ALIASES.filter(({ secondary }) => secondary !== true).map(
+    ({ runtimeName }) => runtimeName,
+  ),
   toPluginToolName: ({ toolName }) => ALIAS_BY_RUNTIME.get(toolName)?.claudeName ?? toolName,
   toPluginToolInput: ({ toolName, toolInput }) =>
     ALIAS_BY_RUNTIME.get(toolName)?.toPluginInput?.(toolInput) ?? toolInput,
@@ -515,12 +550,27 @@ function normalizeOutput(
   return output;
 }
 
+function parseObject(source: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(source);
+    return isPlainObject(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the output names a decision in either dialect, usable or not. */
+function namesDecision(raw: Record<string, unknown>): boolean {
+  const specific = isPlainObject(raw.hookSpecificOutput) ? raw.hookSpecificOutput : {};
+  return (raw.decision ?? specific.permissionDecision ?? undefined) !== undefined;
+}
+
+/** Throws a `PluginHookFailure` when the finished command gave no answer. */
 function parseCompletion(
   completion: CommandCompletion,
   request: PluginHookExecutionRequest,
   options: CommandExecutorOptions,
 ): HookOutput {
-  const label = `[pluginHooks] ${request.pluginId} ${request.sourceEvent}`;
   if (completion.code === BLOCKING_EXIT_CODE) {
     const reason = truncate(completion.stderr.trim(), MAX_REASON_LENGTH);
     const exitTwo = EVENT_TRAITS[request.targetEvent].exitTwo;
@@ -534,31 +584,32 @@ function parseCompletion(
     return { preventContinuation: true, ...(reason && { stopReason: reason }) };
   }
   if (completion.code !== 0) {
-    logger.warn(
-      `${label}: command exited with code ${completion.code}: ${truncate(
-        completion.stderr.trim(),
-        MAX_REASON_LENGTH,
-      )}`,
-    );
-    return {};
+    throw new PluginHookFailure(describeExit(completion.code));
   }
   const stdout = completion.stdout.trim();
   if (!stdout) {
     return {};
   }
   if (stdout.startsWith('{')) {
-    try {
-      const parsed: unknown = JSON.parse(stdout);
-      if (isPlainObject(parsed)) {
-        return sanitizeOutput(normalizeOutput(parsed, request), request, options);
-      }
-    } catch (error) {
-      logger.warn(`${label}: stdout is not valid JSON and was ignored`, error);
-      return {};
+    const parsed = parseObject(stdout);
+    if (parsed === undefined) {
+      throw new PluginHookFailure('wrote output that is not valid JSON');
     }
+    const output = sanitizeOutput(normalizeOutput(parsed, request), request, options);
+    if (
+      EVENT_TRAITS[request.targetEvent].exitTwo === 'deny' &&
+      !('decision' in output) &&
+      namesDecision(parsed)
+    ) {
+      throw new PluginHookFailure('gave a decision this event does not know');
+    }
+    return output;
   }
   if (STDOUT_CONTEXT_EVENTS.has(request.sourceEvent)) {
     return { additionalContext: truncate(stdout, MAX_ADDITIONAL_CONTEXT_LENGTH) };
+  }
+  if (request.targetEvent === 'PreToolUse') {
+    throw new PluginHookFailure('wrote output that is no answer');
   }
   return {};
 }
@@ -567,9 +618,9 @@ function parseCompletion(
  * Runs `command` hook handlers as child processes outside the LibreChat API
  * process, mirroring Claude Code's contract: the event payload arrives as
  * JSON on stdin, exit 0 with JSON stdout returns a (sanitized) hook output,
- * exit 2 blocks with stderr as the reason, and any other exit is logged and
- * ignored. Failure to start denies decision-bearing events; observation-only
- * events and cancellation remain nonblocking. Commands run from the plugin
+ * exit 2 blocks with stderr as the reason, and anything else rejects with a
+ * `PluginHookFailure`. Failure to start denies decision-bearing events;
+ * observation-only events and cancellation remain nonblocking. Commands run from the plugin
  * root with a minimal allowlisted environment plus `PLUGIN_ROOT`/`PLUGIN_DATA`.
  *
  * SECURITY: deployment plugins are operator-installed code, the same trust
@@ -581,22 +632,22 @@ export function createCommandExecutor(options: CommandExecutorOptions): PluginHo
     capabilities: commandExecutorCapabilities,
     async execute(request, signal) {
       const invocation = buildInvocation(request, options);
-      if (invocation === undefined || signal.aborted) {
+      if (signal.aborted) {
         return {};
+      }
+      if (invocation === undefined) {
+        throw new PluginHookFailure('has no command for this system');
       }
       const env = buildCommandEnv(options, request.handler.allowedEnvVars);
       let payload: string;
       try {
         payload = JSON.stringify(request.payload);
-      } catch (error) {
-        logger.warn(
-          `[pluginHooks] ${request.pluginId} ${request.sourceEvent}: payload could not be serialized`,
-          error,
-        );
-        return {};
+      } catch {
+        throw new PluginHookFailure('could not be given the event as JSON');
       }
+      let result: ProcessResult;
       try {
-        const result = await runProcess({
+        result = await runProcess({
           command: invocation.executable,
           args: invocation.argv,
           cwd: options.pluginRoot,
@@ -605,16 +656,6 @@ export function createCommandExecutor(options: CommandExecutorOptions): PluginHo
           signal,
           killGraceMs: options.killGraceMs ?? KILL_GRACE_MS,
         });
-        const completion: CommandCompletion = {
-          code: result.code,
-          stdout: result.stdout.toString('utf8'),
-          stderr: result.stderr.toString('utf8'),
-        };
-        if (signal.aborted) {
-          logger.warn(`[pluginHooks] ${request.pluginId} ${request.sourceEvent}: command aborted`);
-          return {};
-        }
-        return parseCompletion(completion, request, options);
       } catch (error) {
         if (signal.aborted) {
           logger.warn(`[pluginHooks] ${request.pluginId} ${request.sourceEvent}: command aborted`);
@@ -622,13 +663,23 @@ export function createCommandExecutor(options: CommandExecutorOptions): PluginHo
         }
         logger.warn(
           `[pluginHooks] ${request.pluginId} ${request.sourceEvent}: command failed to run`,
-          error,
+          getSafeErrorMetadata(error),
         );
         const decision = EVENT_TRAITS[request.targetEvent].exitTwo;
         return decision === 'prevent'
           ? {}
           : { decision, reason: 'Plugin hook command could not start' };
       }
+      if (signal.aborted) {
+        logger.warn(`[pluginHooks] ${request.pluginId} ${request.sourceEvent}: command aborted`);
+        return {};
+      }
+      const completion: CommandCompletion = {
+        code: result.code,
+        stdout: result.stdout.toString('utf8'),
+        stderr: result.stderr.toString('utf8'),
+      };
+      return parseCompletion(completion, request, options);
     },
   };
 }

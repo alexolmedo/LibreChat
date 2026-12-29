@@ -5,9 +5,11 @@ const {
   isEnabled,
   onPlaceFreed,
   bindEventRunSettings,
+  bindHostWait,
   createManualActivity,
   createDeadLetters,
   createCheckpointDeletionReclaimer,
+  createTriggerText,
   createAgentContinuationResolver,
   createAgentEventContinueResolver,
   createSubagentCompletionWakeupResolver,
@@ -103,6 +105,7 @@ const ephemeralRunAccess = createEphemeralRunAccess({
 const queuedTurnLifecycle = createAgentQueuedTurnLifecycle({
   methods,
   getGenerationJob: (conversationId) => GenerationJobManager.getJob(conversationId),
+  getGenerationEpoch: (conversationId) => GenerationJobManager.getGenerationEpoch(conversationId),
   completeSteerHandoff: (handoff) =>
     completePromotedSteerHandoff(GenerationJobManager.steering, handoff),
   authorizeEphemeralRun: ephemeralRunAccess.authorize,
@@ -131,6 +134,12 @@ service = createAgentTriggerService({
         failClosed: true,
       }),
   }),
+  text: createTriggerText({
+    getUser: methods.getUserById,
+    getAppConfig: (...args) => require('~/server/services/Config/app').getAppConfig(...args),
+    getKey: () => process.env.CREDS_KEY ?? '',
+    store: methods,
+  }),
   recordManualActivity: createManualActivity({
     getSubscription: subscriptions.get,
     getAppConfig: (...args) => require('~/server/services/Config/app').getAppConfig(...args),
@@ -141,6 +150,9 @@ service = createAgentTriggerService({
   authorizeKey: (...args) => require('../Responses').authorizeKey(...args),
   subscribePlaceFreed: (listener) => onPlaceFreed(listener),
   getEventRuns: bindEventRunSettings((options) =>
+    require('~/server/services/Config/app').getAppConfig(options),
+  ),
+  getHostWaitMinutes: bindHostWait((options) =>
     require('~/server/services/Config/app').getAppConfig(options),
   ),
   reclaimCheckpointDeletions: createCheckpointDeletionReclaimer((userId, tenantId) =>

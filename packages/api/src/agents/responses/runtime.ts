@@ -19,6 +19,7 @@ import type { GenerationJobManagerClass } from '~/stream/GenerationJobManager';
 import type { MarkToolApprovalAllowAlwaysOptions } from '../hitl/allow';
 import type { AgentExecutionEnrollment } from '../remote/lifecycle';
 import type { ResponseTerminalCompletion } from './foreground';
+import type { TurnContextPin } from '../turnContext/pin';
 import type { ResponsesRunEnvelope } from '../envelope';
 import type { cancelPausedA2ATasks } from '../a2a/run';
 import type { AnswerPreview } from '../remote/preview';
@@ -81,6 +82,7 @@ import { getChatProjectContextKey } from '~/projects/context';
 import { buildPendingBackgroundResponse } from './background';
 import { resolveSkillLearningRun } from '~/skills/learning';
 import { resolveResponseContinuation } from './persistence';
+import { SubmissionRefusedError } from '../hooks/refusal';
 import { captureRunPendingAction } from '../hitl/capture';
 import { cleanupResponseCheckpoint } from './checkpoint';
 import { createAnswerPreview } from '../remote/preview';
@@ -162,7 +164,9 @@ export interface ResponseExecutionRuntime {
       | 'discoveredToolNames'
       | 'reviewedToolApprovals'
       | 'sessionStartSource'
+      | 'checkpointNamespace'
       | 'toolApprovalStorage'
+      | 'previewFollow'
       | 'toolApprovalAllows'
       | 'skillLearning'
       | 'approvalCard'
@@ -182,6 +186,8 @@ export interface ResponseExecutionRuntime {
       agents: Parameters<typeof createRun>[0]['agents'];
       buildPartial: () => Response;
       visibleOutputTokens: number;
+      /** What the prompts of the run start from, if it pauses. */
+      turnContextPin?: TurnContextPin;
       persistence: {
         saveConversation: () => Promise<void>;
         saveInput: () => Promise<void>;
@@ -198,6 +204,8 @@ export interface ResponseExecutionRuntime {
   /** Call with the run's own tool handler, not a wrapped one: the skills that the agent writes stay
    *  known to it after a pause. */
   keepAuthoredSkills: (handler: EventHandler) => void;
+  /** A resumed checkpoint needs the same history prefix as the run that paused. */
+  checkpointInstructions?: (present: boolean) => boolean | 'legacy';
   /** A rebuilt graph restores messages from its checkpoint, not from a fresh input turn. */
   graphMessages: <T>(messages: T[]) => T[];
   /** Publishes the answer so far on the run's job, for a channel that shows it while it is
@@ -249,6 +257,8 @@ export function backgroundFailure(error: unknown, message: string): ResponseErro
       message,
     };
   }
+  if (error instanceof SubmissionRefusedError)
+    return { type: 'invalid_request', code: error.body.code, message };
   if (isNothingToSendError(error))
     return { type: 'invalid_request', code: ErrorTypes.EMPTY_MESSAGES, message };
   return { type: 'server_error', code: 'execution_failed', message };
@@ -318,6 +328,7 @@ export function createResponseExecutionRuntime(
       Partial<Pick<GenerationJobManagerClass, 'updateMetadata'>>;
     pluginHookSource?: MarkToolApprovalAllowAlwaysOptions['pluginHookSource'];
     toolApprovalStorage?: Parameters<typeof createRun>[0]['toolApprovalStorage'];
+    previewFollow?: Parameters<typeof createRun>[0]['previewFollow'];
     addConvoToolApprovalAllows?: Parameters<
       typeof recordToolApprovalAllows
     >[0]['addConvoToolApprovalAllows'];
@@ -343,6 +354,7 @@ export function createResponseExecutionRuntime(
   let rememberedTools: string[] = [];
   /** What the person decided about approvals, as the run started with it. */
   let choices: RunChoices = {};
+  let responseHadInstructions: boolean | 'legacy' | undefined;
   let responseParentMessageId: string | undefined;
   let prefix: Response | undefined;
   let toolHandler: EventHandler | undefined;
@@ -472,6 +484,7 @@ export function createResponseExecutionRuntime(
               status,
               responseJSON: JSON.stringify({ ...buildPendingBackgroundResponse(record), status }),
               generationCreatedAt: execution.createdAt,
+              ...(admission.processId && { processId: admission.processId }),
             });
           const cancelled = current.cancellationRequestedAt != null;
           if (cancelled) execution.abort();
@@ -799,6 +812,9 @@ export function createResponseExecutionRuntime(
       if (typeof parent !== 'string' || parent.length === 0)
         throw new Error('Response resumed input identity unavailable');
       responseParentMessageId = parent;
+      const present = action.resumeContext?.responseHadInstructions;
+      // Before this flag the graph used a pointer even with instructions.
+      responseHadInstructions = typeof present === 'boolean' ? present : 'legacy';
       // The pause stored the reply, with the files the run had made by then.
       return { messages: [], parentMessageId: parent, lastStoredId: admission.record.responseId };
     },
@@ -823,6 +839,7 @@ export function createResponseExecutionRuntime(
         hitlCapable
           ? {
               toolApprovalStorage: continuation.toolApprovalStorage,
+              previewFollow: continuation.previewFollow,
               toolApprovalAllows: resolveRunToolApprovalAllows(
                 request.config?.endpoints?.agents?.toolApproval,
                 {
@@ -982,6 +999,7 @@ export function createResponseExecutionRuntime(
         ...choices,
         ...policy(),
         sessionStartSource: 'resume',
+        checkpointNamespace: admission.resume.checkpointNamespace,
         ...(Array.isArray(discovered) ? { discoveredToolNames: discovered } : {}),
         reviewedToolApprovals: {
           bindings: action.toolApprovalBindings,
@@ -1010,6 +1028,7 @@ export function createResponseExecutionRuntime(
           partial,
           visibleOutputTokens: visibleOutputTokens(input.visibleOutputTokens),
           checkpointer: config?.checkpointer,
+          turnContextPin: input.turnContextPin,
         },
         {
           storage: admission.storage,
@@ -1069,6 +1088,7 @@ export function createResponseExecutionRuntime(
                   discoveredToolNames: getRunDiscoveredTools(input.run),
                   authoredSkills: captureAuthoredSkills(toolHandler),
                   responseParentMessageId,
+                  responseHadInstructions,
                 },
                 heldCredits: readChatTurnState(request).heldCredits,
               },
@@ -1098,6 +1118,7 @@ export function createResponseExecutionRuntime(
       const authored = action?.resumeContext?.authoredSkills;
       if (Array.isArray(authored)) restoreAuthoredSkills(handler, authored);
     },
+    checkpointInstructions: (present) => (responseHadInstructions ??= present),
     graphMessages: (messages) => (admission?.resume ? [] : messages),
     async processRun(run, input, config, options) {
       if (!admission?.resume) {
